@@ -1,0 +1,177 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" alt="Awake & Online: the menu of a running session next to the report of a simulated night" width="100%">
+  </picture>
+</p>
+
+# Awake & Online
+
+A free, open-source menu bar app for macOS. It keeps your Mac awake while it works alone, and afterwards shows what happened: when the Mac slept, when an address you chose stopped answering, and when data moved.
+
+[Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · [X](https://x.com/uncouus) · MIT license
+
+> **Version 1.0.0, the first public release.** It has 258 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). You build it yourself: there is no ready-made download, because I can't notarize one.
+
+## Why it exists
+
+I work with monitoring tools for a living and wanted something similar for my own Mac. Keeping a Mac awake is a solved problem. What I missed was knowing what happened while I was away: did the Mac sleep, when did the connection go quiet, how much data moved.
+
+If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/app/amphetamine/id937984704), [KeepingYouAwake](https://github.com/newmarcel/KeepingYouAwake) and the built-in `caffeinate` command do that well. This app is for the question that comes after.
+
+## What it's for
+
+- **A large upload or backup overnight.** The report says whether the Mac stayed awake, when the endpoint was silent, and when traffic dropped and came back.
+- **A long render, build or remote session.** Keep Awake holds the Mac for a set time, until a time of day, on a schedule, or until you stop it.
+- **A connection you don't trust.** One small HTTPS check a minute gives you times and response codes instead of a feeling.
+- **How much data moved.** Session totals for the whole Mac, per network interface.
+
+## See it
+
+![Demo: opening the report of a simulated night, jumping to the issue and moving through the timeline](docs/images/demo.gif)
+
+| Before a session | During a session |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-start-dark.png"><img src="docs/images/menu-start-light.png" alt="The menu before a session: preset, name, duration and four modules" width="360"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-running-dark.png"><img src="docs/images/menu-running-light.png" alt="The menu during a session: time left, upload activity, endpoint and events to review" width="360"></picture> |
+
+**The timeline** puts the Mac, the endpoint, upload and download on one axis. Point, click to pin a time, drag or pinch to zoom, or play it back.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/timeline-dark.png"><img src="docs/images/timeline-light.png" alt="The session report with the timeline of a simulated eight-hour night" width="820"></picture>
+
+**Jump to issue** zooms to what needs attention, with some time before it and the recovery.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/jump-to-issue-dark.png"><img src="docs/images/jump-to-issue-light.png" alt="Jump to issue: eight unanswered checks between 3:14 and 3:22 AM and the drop in upload activity" width="820"></picture>
+
+<sub>All pictures show the real app, version 1.0.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
+
+## Four modules
+
+They are independent. Nothing runs, and nothing is contacted, until you switch a module on and press **Start Session**.
+
+| Module | What it does | Network traffic |
+|---|---|---|
+| **Keep Awake** | Prevents idle system sleep. Optionally keeps the display on too | none |
+| **Connectivity** | One small HTTPS request to an address you choose, every 60 seconds by default | yes, only to that address |
+| **Network Monitor** | Reads the byte counters macOS keeps for each network interface | none |
+| **Mouse Jiggler** | Moves the pointer 2 points and back every 30 seconds. Off by default. Never clicks or types, and skips a turn while you use the mouse | none |
+
+Also: presets, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet.
+
+## What it can't do
+
+- **Keep a closed MacBook awake.** Closing the lid, choosing Sleep and administrator policies still win.
+- **Tell you whether one file arrived.** It sees the traffic of the whole Mac, not of an app or a file.
+- **Prove that your internet was down.** It knows only that one address didn't answer. A drop between two checks goes unnoticed.
+- **Prove that a VPN is connected.** The route shown under Diagnostics is a best guess about this app's own request. Real VPN setups haven't been tested systematically.
+- **Keep a VPN or remote session alive**, or get around a policy of your organization. Use it on a Mac you are allowed to configure.
+
+## Requirements
+
+| | |
+|---|---|
+| macOS | 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
+| Mac | Apple silicon (arm64). Intel Macs are not supported |
+| To build | Swift 6.4: Xcode 27 or its Command Line Tools. Swift 6.3 is known to fail |
+
+## Install
+
+For now you build the app yourself. It takes a minute or two and you don't need an Apple account.
+
+There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
+### Build from source
+
+No Apple account, certificate, API key or third-party package is needed.
+
+```sh
+xcode-select --install          # only if you have neither Xcode nor the Command Line Tools
+git clone https://github.com/koustagh/awake-and-online.git
+cd awake-and-online
+scripts/build-app.sh            # makes build/AwakeAndOnline.app, signed for this Mac only
+ditto build/AwakeAndOnline.app /Applications/AwakeAndOnline.app
+open /Applications/AwakeAndOnline.app
+```
+
+Quit a running copy before you replace it. `swift run AwakeAndOnline` also works for a quick look, without notifications.
+
+## Permissions
+
+| Permission | Needed for | Without it |
+|---|---|---|
+| **Accessibility** | Mouse Jiggler only, because macOS requires it for moving the pointer | Everything else works |
+| **Notifications** | Only if you turn them on in Settings | The report still shows everything |
+
+The app never asks for an administrator password and never changes routes, VPN or security settings.
+
+macOS ties the Accessibility permission to one exact build. After an update of an app that isn't signed with an Apple certificate you have to grant it again: see [Troubleshooting](#troubleshooting).
+
+## Privacy
+
+- No account, telemetry, analytics, ads, crash reports or update checks.
+- The only requests are the ones you switch on: Connectivity contacts the address shown in Settings, and a Transfer Test contacts a server you enter. That server sees your IP address, as with any request.
+- Responses are size-limited and discarded. Network Monitor can't see packets or content.
+
+Everything is stored on your Mac:
+
+| What | Where |
+|---|---|
+| Settings | `defaults read online.awakeand.app` |
+| Last 100 sessions: times, counters, check results, names you gave them | `~/Library/Application Support/online.awakeand.app/history.json` |
+| The running session, saved about once a minute in case of a crash | `session.json` in the same folder, removed when the session ends |
+
+The files aren't encrypted by the app. To remove everything, quit the app, move it to the Trash, delete that folder, run `defaults delete online.awakeand.app`, and remove the app under Privacy & Security › Accessibility.
+
+## Architecture
+
+Swift 6 and SwiftUI, public macOS APIs, no third-party dependencies.
+
+```
+NetworkAwareness      HTTPS checks, interface counters, route classification
+        ↑
+AwakeAndOnlineCore    session lifecycle, power assertion, pointer, timeline, history, wording
+        ↑
+AwakeAndOnlineUI      SwiftUI views and the design tokens
+        ↑
+AwakeAndOnline        the menu bar app: scenes and system events
+```
+
+Logic lives in the two lower layers, where it can be tested without a window. More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DESIGN.md](docs/DESIGN.md).
+
+## Tests
+
+```sh
+scripts/test.sh                 # 258 tests, about half a minute with the build; no internet access
+scripts/check.sh all            # also the bundle, crash recovery, thread and address sanitizers
+```
+
+The tests use fakes for the network, the clock, the pointer and the counters. What only a person can check, such as real sleep and wake, is in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md), with an honest status.
+
+## Troubleshooting
+
+**macOS says the app can't be opened.** That happens to a copy that was downloaded or sent from another Mac. I don't publish ready-made builds, so [build your own](#build-from-source).
+
+**Mouse Jiggler asks for Accessibility although the switch is on.** The switch belongs to an earlier build. In System Settings › Privacy & Security › Accessibility, select the app, remove it with **−** and add it again with **+**. Settings › Mouse shows which copy is running. If you build often, use a [stable local signature](docs/DISTRIBUTION.md#a-stable-signature-for-development).
+
+**Is Keep Awake working?** During a session, `pmset -g assertions | grep "Awake & Online"` shows the assertion. After Stop, it's gone.
+
+**The Mac slept anyway.** Closing the lid, choosing Sleep, an empty battery or a policy can do that. The report shows when.
+
+**The numbers differ from my router's.** Network Monitor counts all traffic on the Mac's standard interfaces during the session, with protocol overhead. Tunnels are listed separately. See [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
+
+**The build fails with "unable to type-check this expression in reasonable time".** Your Swift is older than 6.4. Check with `swift --version`.
+
+## Made with AI assistance
+
+I built this with [Claude Code](https://claude.com/claude-code) and Codex. Most of the code, tests and documentation, this page included, was written by these tools from my instructions. I decide what the app does, try the builds on my own Mac and answer for the result.
+
+I mention it so you can judge the code with that in mind. The tests, the sanitizer runs and the list of [what hasn't been tested](docs/MANUAL_TESTS.md) are there for the same reason. If you find something that looks wrong, please [open an issue](https://github.com/koustagh/awake-and-online/issues).
+
+## Contributing and contact
+
+Bug reports from Macs, networks and VPNs I don't have are the most useful thing right now. See [CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md). Report security problems [privately](SECURITY.md).
+
+I'm Kamil. I post about the project on X: [@uncouus](https://x.com/uncouus).
+
+## License
+
+[MIT](LICENSE) © 2026 Kamil Ousta

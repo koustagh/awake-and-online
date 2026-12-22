@@ -1,0 +1,393 @@
+import Foundation
+
+/// What happened in one session, in plain words: the answer to "how did the night go?".
+///
+/// Pure, and made only from what the session recorded. Something that wasn't watched or stored is
+/// said to be unknown; it never reads as "nothing happened". No cause and no finished transfer is claimed.
+public struct SessionReport: Equatable, Sendable {
+    public enum Tone: Int, Sendable { case good, neutral, attention, problem }
+
+    public enum Kind: String, Sendable {
+        case endedUnexpectedly, noNetwork, unreachable, httpErrors, slept, otherUser, notRecorded, checksOff
+        case lowActivity, noActivity, mouseStill, nothingUnusual, totalsOnly
+    }
+
+    /// One observation.
+    public struct Finding: Equatable, Sendable, Identifiable {
+        public var kind: Kind
+        public var tone: Tone
+        public var title: String
+        public var detail: String?
+        public var id: String { kind.rawValue + title }
+    }
+
+    /// One line of the course of the session.
+    public struct Entry: Equatable, Sendable, Identifiable {
+        public var id: Int
+        /// Seconds since the start, for the timeline; nil for the start and the end.
+        public var offset: TimeInterval?
+        public var time: String
+        public var title: String
+        public var detail: String?
+        public var symbol: String
+        public var tone: Tone
+    }
+
+    public static let maximumEntries = 40
+
+    public let title: String
+    /// "Mon, 21 Dec, 23:10 – 07:02". Lengths are in `duration`.
+    public let period: String
+    /// One or two sentences: the answer.
+    public let headline: String
+    /// What supports it; nil when there is nothing to add.
+    public let detail: String?
+    /// The short form for lists: "1 timeout", "2 events to review".
+    public let status: String
+    public let issues: [SessionIssue]
+    public let tone: Tone
+    public let isRunning: Bool
+    public let findings: [Finding]
+    public let entries: [Entry]
+    /// Less important ones that are only in the timeline.
+    public let hiddenEntries: Int
+    /// What wasn't watched, and what the figures can't show.
+    public let limits: [String]
+
+    public let duration: TimeInterval
+    public let active: TimeInterval
+    public var paused: TimeInterval { max(0, duration - active) }
+    public let availability: Double?
+    public let checks: Int
+    public let answeredWell: Int
+    public let transfer: TransferPair?
+
+    public init(_ s: SessionSummary, isRunning: Bool = false, time: ((Date) -> String)? = nil) {
+        let display = time.map { time in ConnectivityDisplay { date, _ in time(date) } } ?? ConnectivityDisplay(sessionLength: s.duration)
+        let time = time ?? Self.clock(sessionLength: s.duration)
+        title = s.title
+        self.isRunning = isRunning
+        period = s.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + ", " + time(s.start)
+            + (isRunning ? " – now" : " – " + time(s.end))
+        duration = s.duration
+        active = min(s.duration, s.activeDuration)
+        availability = s.availability
+        checks = s.checksSucceeded + s.checksFailed
+        answeredWell = s.checksSucceeded
+        transfer = s.macTransfer
+
+        findings = Self.findings(s, isRunning: isRunning, time: time, display: display)
+        limits = Self.limits(s)
+        (entries, hiddenEntries) = Self.entries(s, isRunning: isRunning, time: time)
+        issues = SessionIssue.find(in: s)
+        (headline, detail, tone) = Self.outcome(s, findings, isRunning: isRunning, time: time, display: display)
+        status = Self.status(findings, issues, s)
+    }
+
+    /// The headline alone, for lists.
+    public static func headline(_ s: SessionSummary) -> (text: String, tone: Tone) {
+        let time = clock(sessionLength: s.duration), display = ConnectivityDisplay(sessionLength: s.duration)
+        let result = outcome(s, findings(s, isRunning: false, time: time, display: display), isRunning: false, time: time, display: display)
+        return (result.headline, result.tone)
+    }
+
+    /// The status alone, for lists.
+    public static func status(_ s: SessionSummary, isRunning: Bool = false) -> (text: String, tone: Tone) {
+        let found = findings(s, isRunning: isRunning, time: clock(sessionLength: s.duration), display: ConnectivityDisplay(sessionLength: s.duration))
+        return (status(found, SessionIssue.find(in: s), s), found.map(\.tone).max { $0.rawValue < $1.rawValue } ?? .neutral)
+    }
+
+    private static func status(_ findings: [Finding], _ issues: [SessionIssue], _ s: SessionSummary) -> String {
+        let serious = findings.filter { $0.tone.rawValue >= Tone.attention.rawValue }
+        guard let first = serious.first else {
+            return findings.contains { $0.kind == .totalsOnly } ? "Only totals recorded" : "No issues detected"
+        }
+        if first.kind == .endedUnexpectedly { return first.title }
+        if serious.count == 1, first.kind == .unreachable, let log = s.connectivityLog, !log.interruptions.contains(where: { $0.failedChecks > 1 }) {
+            let timedOut = log.interruptions.allSatisfy { ConnectivityDisplay.verb($0) == "timed out" }, n = log.interruptionCount
+            return timedOut ? (n == 1 ? "1 timeout" : "\(n) timeouts") : (n == 1 ? "1 unanswered check" : "\(n) unanswered checks")
+        }
+        let count = max(serious.count, issues.reduce(0) { $0 + $1.observations.count })
+        return count == 1 ? "1 event to review" : "\(count) events to review"
+    }
+
+    /// "One" to "Ten", then digits: for the start of a sentence.
+    private static func word(_ n: Int) -> String {
+        let words = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+        return words.indices.contains(n - 1) ? words[n - 1] : "\(n)"
+    }
+
+    /// The answer in one or two sentences, and what supports it. It gives no length for a single
+    /// failed check, because nothing was seen between two checks.
+    private static func outcome(_ s: SessionSummary, _ findings: [Finding], isRunning: Bool, time: (Date) -> String,
+                                display: ConnectivityDisplay) -> (headline: String, detail: String?, tone: Tone) {
+        let short = headline(findings), log = s.connectivityLog
+        let total = s.timeline?.buckets.reduce(TimelineBucket(), +)
+        let stayedAwake = !isRunning && total.map { $0.asleep < 1 && $0.running >= Float(s.timeline?.length ?? 0) * 0.99 - 2 } == true
+        let displayOff = s.displayOffDuration.flatMap { off in s.displayOffAt.flatMap { off >= 1 ? " Its display turned off at \(time($0)) and was off for \(ConnectivityDisplay.duration(off))." : nil } }
+        let awake = stayedAwake ? "The Mac stayed awake." + (displayOff ?? "") : nil
+        func join(_ parts: String?...) -> String? {
+            let text = parts.compactMap(\.self).joined(separator: " ")
+            return text.isEmpty ? nil : text
+        }
+        let serious = findings.filter { $0.tone.rawValue >= Tone.attention.rawValue }.map(\.kind)
+        if let log, log.interruptionCount == 1, let i = log.interruptions.first {
+            if i.failedChecks == 1, serious == [.unreachable] {
+                let ok = s.checksSucceeded, isFirst = i.lastResponseBefore == nil && log.gapCount == 0
+                let rest = ok == 0 ? "" : ok == 1 ? " The \(isFirst ? "next" : "other") check succeeded." : " The \(isFirst ? "next" : "other") \(ok) checks succeeded."
+                let when = "The \(isFirst ? "first check" : "check") at \(display.precise(i.firstFailure)) got no answer" + (ConnectivityDisplay.verb(i) == "timed out" ? " in time" : "")
+                    + (i.nextResponse.map { "; the endpoint responded at \(display.precise($0))." } ?? ".")
+                return ("One check \(ConnectivityDisplay.verb(i)).\(rest)", join(awake, when), short.1)
+            }
+            if i.failedChecks > 1, let back = i.nextResponse, Set(serious).isSubset(of: [.unreachable, .lowActivity]) {
+                var text = "The endpoint responded again at \(time(back))."
+                if let low = s.transferWatch?.periods.last, serious.contains(.lowActivity) {
+                    let name = "\(low.direction.title) activity"
+                    text += low.resumed ? " \(name) resumed around \(time(low.end))." : " \(name) didn't resume while it was measured."
+                }
+                return (text, join(awake, "\(word(i.failedChecks)) checks went unanswered between \(time(i.firstFailure)) and \(time(back))."), short.1)
+            }
+        }
+        // One finding: its explanation. Several: the event list has them all.
+        let first = findings.first { $0.tone == short.1 }
+        // Mouse Jiggler has no line in the event list, so it is always explained here.
+        let mouse = serious.count > 1 ? findings.first { $0.kind == .mouseStill }.map { "\($0.title). \($0.detail ?? "")" } : nil
+        return (short.0 + ".", join(awake, serious.count > 1 ? mouse : first?.detail), short.1)
+    }
+
+    private static func headline(_ findings: [Finding]) -> (String, Tone) {
+        guard let first = findings.max(by: { $0.tone.rawValue < $1.tone.rawValue }) else { return ("Nothing recorded", .neutral) }
+        // The first one of the most serious kind; `max` returns the last.
+        let top = findings.first { $0.tone == first.tone } ?? first
+        let more = findings.filter { $0.tone.rawValue >= Tone.attention.rawValue }.count - 1
+        return (more > 0 ? "\(top.title), and \(more) more to review" : top.title, top.tone)
+    }
+
+    /// Local time as the user's settings show it. A session of a day or more also needs the weekday.
+    static func clock(sessionLength: TimeInterval) -> (Date) -> String {
+        { date in
+            let clock = date.formatted(date: .omitted, time: .shortened)
+            return sessionLength < 86_400 ? clock : date.formatted(.dateTime.weekday(.abbreviated)) + " " + clock
+        }
+    }
+
+    // MARK: Findings
+
+    private static func findings(_ s: SessionSummary, isRunning: Bool, time: (Date) -> String, display: ConnectivityDisplay) -> [Finding] {
+        var found: [Finding] = []
+        func add(_ kind: Kind, _ tone: Tone, _ title: String, _ detail: String? = nil) {
+            found.append(Finding(kind: kind, tone: tone, title: title, detail: detail))
+        }
+        func length(_ seconds: TimeInterval) -> String { ConnectivityDisplay.duration(seconds) }
+        let timeline = s.timeline.flatMap { $0.length >= 1 ? $0 : nil }, log = s.connectivityLog
+        let total = timeline?.buckets.reduce(TimelineBucket(), +)
+
+        if s.isIncomplete == true {
+            add(.endedUnexpectedly, .problem, "Ended unexpectedly",
+                "The app closed without stopping this session, for example after a crash, a restart or an empty battery. What happened after \(time(s.end)) is not known.")
+        }
+        if let offline = total?.offline, offline >= 1 {
+            add(.noNetwork, .problem, "No network connection for \(length(Double(offline)))",
+                "macOS reported that this Mac had no network, such as Wi-Fi or a cable.")
+        }
+        if let log, let longest = log.longestInterruption {
+            let several = log.interruptions.contains { $0.failedChecks > 1 }
+            let title = !several ? (log.interruptionCount == 1 ? "1 check \(ConnectivityDisplay.verb(longest))" : "\(log.interruptionCount) single checks got no response")
+                : log.interruptionCount == 1 ? "\(longest.failedChecks) checks in a row got no response"
+                : "\(log.unansweredChecks) checks got no response, in \(log.interruptionCount) periods"
+            let ongoing = isRunning && longest.nextResponse == nil && s.end.timeIntervalSince(longest.lastFailure) < 2 * log.checkInterval
+            let parts = [(log.interruptionCount > 1 ? "Longest: " : "") + display.title(longest, ongoing: ongoing),
+                         ConnectivityDisplay.network(longest), ConnectivityDisplay.failure(longest)]
+            add(.unreachable, several ? .problem : .attention, title, parts.compactMap(\.self).joined(separator: ". ") + ".")
+        }
+        if let log, s.checksFailed > log.unansweredChecks {
+            let count = s.checksFailed - log.unansweredChecks
+            add(.httpErrors, .attention, "\(count) \(count == 1 ? "check" : "checks") answered with an error",
+                "The endpoint responded, so the connection worked, but not with a success (HTTP 2xx).")
+        }
+        let asleep = total.map { Double($0.asleep) } ?? log?.unmonitored(.systemSleep) ?? 0
+        if asleep >= 1 {
+            let keptAwake = s.modules.contains("Keep Awake")
+            add(.slept, keptAwake ? .attention : .neutral, "Mac asleep for \(length(asleep))",
+                keptAwake ? "Keep Awake prevents idle sleep only. Closing the lid, choosing Sleep or a low battery still puts the Mac to sleep. Nothing was monitored meanwhile."
+                    : "Nothing was monitored meanwhile.")
+        }
+        let inactive = total.map { Double($0.inactive) } ?? log?.unmonitored(.sessionInactive) ?? 0
+        if inactive >= 1 { add(.otherUser, .neutral, "Paused for \(length(inactive)) while another user was active") }
+        let unseen = timeline.map { t in max(0, t.length - Double(total!.running + total!.asleep + total!.inactive)) } ?? 0
+        let unknown = max(unseen > 2 ? unseen : 0, log?.unmonitored(.unknown) ?? 0)
+        if unknown >= 1 {
+            add(.notRecorded, .attention, "Monitoring gap of \(length(unknown)), cause unknown",
+                "The app recorded nothing in that time, so it says neither that the connection was up nor that it was down.")
+        }
+        if let off = log?.unmonitored(.checksOff), off >= 60 { add(.checksOff, .neutral, "Connectivity was switched off for \(length(off))") }
+        // Skips while the mouse was in use are normal. A single failed move among good ones is, too.
+        if let mouse = s.mouse, mouse.withoutPermission > 0 || (mouse.moved == 0 && mouse.failed > 0) {
+            add(.mouseStill, .attention, mouse.moved == 0 ? "Mouse Jiggler didn't move the pointer" : "Mouse Jiggler didn't work for part of the session",
+                (mouse.withoutPermission > 0 ? "This copy of the app had no Accessibility permission." : "The pointer stayed where it was.")
+                    + " Without movement macOS can turn the display off and lock the Mac.")
+        }
+        for direction in s.transferWatch?.directions ?? [] {
+            guard let watch = s.transferWatch else { break }
+            let result = TransferWatchDisplay.result(watch, direction, end: s.end, isRunning: isRunning, time: time)
+            switch result.kind {
+            case .low: add(.lowActivity, .attention, result.title, result.detail)
+            case .notActive: add(.noActivity, .neutral, result.title, result.detail)
+            case .steady, .unknown: break
+            }
+        }
+
+        if !found.contains(where: { $0.tone.rawValue >= Tone.attention.rawValue }) {
+            let checks = s.checksSucceeded + s.checksFailed
+            let answered = checks > 0 ? "All \(checks) checks were answered." : nil
+            if timeline != nil {
+                found.insert(Finding(kind: .nothingUnusual, tone: .good,
+                                     title: isRunning ? "Nothing unusual so far" : "Nothing unusual was observed", detail: answered), at: 0)
+            } else if log != nil {
+                found.insert(Finding(kind: .nothingUnusual, tone: .good, title: "Every check got a response", detail: answered), at: 0)
+            } else {
+                found.insert(Finding(kind: .totalsOnly, tone: .neutral, title: "Only totals were recorded",
+                                     detail: s.checksFailed > 0 ? "\(s.checksFailed) of \(checks) checks failed. When and why wasn't recorded." : nil), at: 0)
+            }
+        }
+        return found
+    }
+
+    private static func limits(_ s: SessionSummary) -> [String] {
+        var text: [String] = []
+        if s.timeline == nil { text.append("This session is from an older version, which didn't record its course: sleep, lost networks and monitoring gaps may be missing.") }
+        if !s.modules.contains("Connectivity") {
+            text.append("Connectivity was off, so it isn't known whether anything could be reached.")
+        } else if let log = s.connectivityLog {
+            text.append("One endpoint was checked every \(StatFormat.seconds(log.checkInterval)). A short drop between two checks isn't seen, and a check without a response doesn't mean that the internet was down.")
+        } else if s.checksSucceeded + s.checksFailed > 0 {
+            text.append("When checks failed wasn't recorded.")
+        }
+        if !s.modules.contains("Network Monitor") {
+            text.append("Network Monitor was off, so traffic wasn't measured.")
+        } else if s.macTransfer != nil {
+            text.append("Traffic is the total of this Mac, all apps together. It doesn't show whether a particular upload or download finished.")
+        }
+        return text
+    }
+
+    // MARK: Entries
+
+    /// Kinds that end the state another one began. The first line gets the length.
+    static let ends: [TimelineEvent.Kind: TimelineEvent.Kind] = [
+        .sleep: .wake, .userAway: .userBack, .networkLost: .networkBack, .endpointLost: .endpointBack, .httpErrors: .httpOK]
+
+    private static func entries(_ s: SessionSummary, isRunning: Bool, time: (Date) -> String) -> ([Entry], Int) {
+        guard let timeline = s.timeline, timeline.length >= 1 else { return ([], 0) }
+        var lines: [(entry: Entry, weight: Int)] = []
+        func add(_ offset: TimeInterval?, _ when: String, _ title: String, _ detail: String?, _ symbol: String, _ tone: Tone, _ weight: Int) {
+            lines.append((Entry(id: 0, offset: offset, time: when, title: title, detail: detail, symbol: symbol, tone: tone), weight))
+        }
+        let events = timeline.events, periods = s.connectivityLog?.interruptions ?? []
+
+        // Checks: from the log, which knows how many failed in a row and when the first one began.
+        for i in periods {
+            let start = timeline.offset(of: i.firstFailure), single = i.failedChecks == 1
+            add(start, time(i.firstFailure), single ? "Check \(ConnectivityDisplay.verb(i))" : "First unanswered check",
+                single ? "1 of \(s.checksSucceeded + s.checksFailed) checks" : "\(i.failedChecks) unanswered checks" + (i.nextResponse == nil ? ", no end observed" : ""), "exclamationmark.circle", .attention, 4)
+            if let next = i.nextResponse {
+                let offset = timeline.offset(of: next), check = timeline.check(endingAt: offset)
+                add(offset, time(next), single ? "Next check got a response" : "Endpoint responded again",
+                    check?.status.map { "HTTP \($0)" } ?? "\(ConnectivityDisplay.duration(i.estimatedDuration)) after the \(single ? "failed" : "first failed") check",
+                    "checkmark.circle", .good, 3)
+            }
+        }
+        func isListed(_ event: TimelineEvent) -> Bool {
+            periods.contains { i in
+                event.kind == .endpointLost ? (timeline.offset(of: i.firstFailure) - 1...timeline.offset(of: i.lastFailure) + 1).contains(event.offset)
+                    : event.kind == .endpointBack && i.nextResponse.map { abs(timeline.offset(of: $0) - event.offset) < 2 } == true
+            }
+        }
+        var used = Set<Int>()
+        for (n, event) in events.enumerated() where !isListed(event) {
+            var detail: String?
+            if let end = ends[event.kind] {
+                if let m = events.indices.first(where: { $0 > n && events[$0].kind == end && !used.contains($0) }) {
+                    used.insert(m)
+                    detail = (event.kind.isEstimated ? "About " : "For ") + ConnectivityDisplay.duration(events[m].offset - event.offset)
+                } else {
+                    detail = isRunning ? "Still going on, or the end wasn't seen" : "No end was observed"
+                }
+            } else if event.kind == .uploadLow || event.kind == .downloadLow, let watch = s.transferWatch {
+                let direction: TransferDirection = event.kind == .uploadLow ? .upload : .download
+                if let period = watch.periods.first(where: { $0.direction == direction && abs(timeline.offset(of: $0.start) - event.offset) < 5 }) {
+                    detail = ConnectivityDisplay.duration(period.duration) + " of low traffic" + (period.resumed ? "" : " or longer")
+                }
+            } else if event.kind == .uploadActive || event.kind == .downloadActive,
+                      let back = periods.compactMap(\.nextResponse).map(timeline.offset(of:)).last(where: { $0 <= event.offset }),
+                      event.offset - back <= 3_600 {
+                detail = ConnectivityDisplay.duration(event.offset - back) + " after the endpoint responded"
+            }
+            let (tone, weight) = importance(event.kind)
+            add(event.offset, (event.kind.isEstimated ? "≈ " : "") + time(timeline.date(event.offset)), event.title, detail, event.symbol, tone, weight)
+        }
+        for gap in s.connectivityLog?.gaps ?? [] where gap.cause == .unknown {
+            add(timeline.offset(of: gap.start), "≈ " + time(gap.start), "Monitoring gap, cause unknown",
+                "Nothing was recorded for about " + ConnectivityDisplay.duration(gap.duration), "questionmark.circle", .attention, 3)
+        }
+        // The least important ones go first when there are too many, network changes before the rest.
+        let room = maximumEntries - 2
+        var hidden = 0
+        while lines.count > room, let least = lines.indices.min(by: { lines[$0].weight < lines[$1].weight }) {
+            lines.remove(at: least)
+            hidden += 1
+        }
+        lines.sort { ($0.entry.offset ?? 0) < ($1.entry.offset ?? 0) }
+        lines.insert((Entry(id: 0, time: time(s.start), title: s.origin == .scheduled ? "Session started by the schedule" : "Session started",
+                            symbol: "play.circle", tone: .neutral), 9), at: 0)
+        if !isRunning {
+            let lost = s.isIncomplete == true
+            add(nil, time(s.end), lost ? "Last saved state" : "Session ended", lost ? "What happened after it is not known" : s.endReason.title,
+                lost ? "exclamationmark.triangle" : "stop.circle", lost ? .problem : .neutral, 9)
+        }
+        let entries = lines.enumerated().map { n, line in
+            var entry = line.entry
+            entry.id = n
+            return entry
+        }
+        return (entries, hidden + timeline.droppedEvents)
+    }
+
+    private static func importance(_ kind: TimelineEvent.Kind) -> (Tone, weight: Int) {
+        switch kind {
+        case .networkLost, .endpointLost: (.attention, 4)
+        case .sleep, .httpErrors: (.attention, 3)
+        case .uploadLow, .downloadLow: (.attention, 3)
+        case .uploadActive, .downloadActive, .networkBack, .endpointBack, .httpOK, .wake: (.good, 2)
+        case .uploadStart, .downloadStart, .userAway: (.neutral, 2)
+        case .moduleOn, .moduleOff, .clockChanged, .userBack, .extended: (.neutral, 1)
+        case .networkChanged, .other: (.neutral, 0)
+        }
+    }
+
+    // MARK: Text
+
+    /// For a message: the answer and the main figures. It holds no address and no endpoint.
+    public var summaryText: String {
+        var lines = [title, "\(period) · \(StatFormat.compactDuration(duration))" + (paused >= 1 ? " (\(StatFormat.compactDuration(paused)) paused)" : ""), "", headline]
+        if let detail { lines.append(detail) }
+        lines.append("")
+        if checks > 0 { lines.append("Endpoint checks: \(answeredWell) of \(checks) succeeded" + (availability.map { " (\(StatFormat.percent($0)))" } ?? "")) }
+        if let transfer { lines.append("Whole Mac: \(StatFormat.bytes(transfer.down)) downloaded, \(StatFormat.bytes(transfer.up)) uploaded") }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .newlines) + "\n"
+    }
+
+    /// Everything, for copying. It holds no address and no endpoint.
+    public var text: String {
+        var lines = [summaryText.trimmingCharacters(in: .newlines)]
+        // A single finding is what the summary already says.
+        if findings.count > 1 { lines += [""] + findings.map { "• " + $0.title + ($0.detail.map { ". " + $0 } ?? "") } }
+        if !entries.isEmpty {
+            lines += ["", "What happened"]
+            lines += entries.map { "\($0.time)  \($0.title)" + ($0.detail.map { " (\($0))" } ?? "") }
+            if hiddenEntries > 0 { lines.append("\(hiddenEntries) less important events are not listed.") }
+        }
+        if !limits.isEmpty { lines += ["", "About these measurements"] + limits.map { "• " + $0 } }
+        return lines.joined(separator: "\n") + "\n"
+    }
+}

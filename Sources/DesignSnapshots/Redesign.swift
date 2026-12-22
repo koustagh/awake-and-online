@@ -1,0 +1,200 @@
+import AppKit
+@testable import AwakeAndOnlineCore
+import AwakeAndOnlineUI
+import NetworkAwareness
+import SwiftUI
+
+/// A simulated session through the app's own recorders: one check a minute, traffic in `rate`
+/// (bytes per second up and down; nil = Network Monitor off).
+func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [], errors: Set<Int> = [], asleep: Range<Int>? = nil,
+               watch: Bool = false, rate: ((Int) -> (up: Double, down: Double)?)?) -> SessionSummary {
+    func at(_ seconds: Double) -> Moment { Moment(date: start + seconds, uptime: seconds) }
+    var r = TimelineRecorder(at: at(0), state: .running, hasNetwork: true), log = ConnectivityTimeline(), settings = AppSettings()
+    settings.transferWatchUpload = watch
+    var transfer = TransferWatch(settings), up = 0.0, down = 0.0, checks = 0, lost = false
+    r.checksEnabled(every: 60)
+    log.checksRunning(every: 60, at: at(0))
+    for step in 0..<(minutes * 6) {
+        let t = Double(step) * 10, minute = step / 6
+        if let asleep, step == asleep.lowerBound * 6 { r.set(.asleep, at: at(t)); log.checksPaused(.systemSleep, at: at(t)); transfer?.interrupt() }
+        if let asleep, step == asleep.upperBound * 6 { r.set(.running, at: at(t)); log.checksRunning(every: 60, at: at(t)) }
+        if asleep?.contains(minute) == true { continue }
+        if step > 0, let rates = rate?(step) {
+            let sample = TrafficSample(bytesIn: UInt64(rates.down * 10), bytesOut: UInt64(rates.up * 10), duration: 10)
+            (up, down) = (up + rates.up * 10, down + rates.down * 10)
+            r.traffic(sample, every: 10, at: at(t))
+            for alert in transfer?.ingest(sample, at: at(t)) ?? [] {
+                switch alert {
+                case .started(_, let since): r.event(.uploadStart, at: Moment(date: since, uptime: since.timeIntervalSince(start)))
+                case .low: if let low = transfer?.summary.periods.last { r.event(.uploadLow, at: at(low.start.timeIntervalSince(start))) }
+                case .resumed: r.event(.uploadActive, at: at(t))
+                }
+            }
+        }
+        guard step % 6 == 0 else { continue }
+        let bad = fails.contains(minute), error = errors.contains(minute), took = bad ? 9.9 : 0.018 + Double(minute * 7919 % 23) / 1_000
+        checks += 1
+        r.check(reachable: !bad, succeeded: !bad && !error, status: bad ? nil : error ? 503 : 204, duration: took, at: at(t + took))
+        if bad, !lost { r.event(.endpointLost, at: at(t + took)) }
+        if !bad, lost { r.event(.endpointBack, at: at(t + took)) }
+        lost = bad
+        log.record(reachable: !bad, hasNetwork: true, failure: bad ? .timedOut : nil, duration: took, at: at(t + took))
+    }
+    let end = at(Double(minutes) * 60), failed = fails.count + errors.count
+    return SessionSummary(start: start, end: end.date, activeDuration: end.uptime - Double(asleep?.count ?? 0) * 60, origin: .manual, endReason: .manual,
+                          modules: ["Keep Awake", "Connectivity"] + (rate == nil ? [] : ["Network Monitor"]),
+                          checksSucceeded: checks - failed, checksFailed: failed, checksCancelled: 0, availability: Double(checks - failed) / Double(max(1, checks)),
+                          averageResponseTime: 0.029, appBytesSent: Int64(checks * 47), appBytesReceived: Int64(checks * 180),
+                          systemBytesDownloaded: rate == nil ? nil : UInt64(down), systemBytesUploaded: rate == nil ? nil : UInt64(up), networkChanges: 0,
+                          connectivityLog: log.log(at: end), timeline: r.snapshot(at: end).compacted(), transferWatch: transfer?.summary, name: name)
+}
+
+private func wave(_ n: Int) -> Double { 1_700_000 + 700_000 * sin(Double(n) / 90) + Double(n * 7919 % 97) * 6_000 }
+
+func redesignHistory() -> [SessionSummary] {
+    let today = Calendar.current.startOfDay(for: Date())
+    func day(_ back: Int, _ hour: Double) -> Date { today - Double(back) * 86_400 + hour * 3_600 }
+    let night = simulated("Overnight upload", start: day(1, 23), minutes: 480, fails: Set(254..<262), watch: true) { n in
+        (254 * 6 + 6..<267 * 6).contains(n) ? (900, 2_000) : (wave(n), 60_000 + Double(n * 31 % 50) * 3_000)
+    }
+    return [
+        night,
+        simulated("Normal Operation", start: day(1, 14.92), minutes: 49, fails: [0], rate: nil),
+        simulated("Backup to NAS", start: day(2, 18), minutes: 134) { (wave($0) * 3, 40_000) },
+        simulated("Client footage for the Q4 launch film, second upload attempt", start: day(3, 1), minutes: 420, fails: [30, 200, 201, 202], errors: [300, 301], asleep: 90..<150, watch: true) { n in
+            n > 2_000 && n < 2_160 ? (0, 0) : (wave(n) / 2, 300_000)
+        },
+        sampleHistory().last!,
+    ]
+}
+
+/// The redesign of 1.0.0, light and dark. REVIEW_HISTORY adds a copy of a real history.
+@MainActor
+func redesignScreens(_ dir: URL) async {
+    let real = ProcessInfo.processInfo.environment["REVIEW_HISTORY"].map { HistoryStore(fileURL: URL(fileURLWithPath: $0)).load() } ?? []
+    let past = redesignHistory()
+    let idle = makeController(history: past) { $0.apply(.largeUpload); $0.sessionName = "Client footage"; $0.durationPreset = .custom; $0.customDurationMinutes = 90 }
+    let until = makeController(history: Array(past.dropFirst(2))) { $0.apply(.overnight); $0.durationPreset = .until; $0.untilMinute = 7 * 60 }
+    let invalid = makeController { $0.durationPreset = .custom; $0.customDurationMinutes = 0; $0.jigglerEnabled = true }
+    let permission = makeController(permitted: false)
+    // An upload that stood still for a while, on a clock that runs fast.
+    let busy = await replayedUpload()
+    let off = await running(makeController { $0.networkMonitorEnabled = false; $0.jigglerEnabled = false; $0.durationPreset = .unlimited })
+    let failing = await running(makeController(prober: .timedOut) { $0.jigglerEnabled = false; $0.sessionName = "Client footage for the Q4 launch film, second attempt" })
+    for dark in [true, false] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func file(_ name: String) -> URL { dir.appending(path: "\(name)-\(dark ? "dark" : "light").png") }
+        func menu(_ c: SessionController, _ name: String, modules: Bool = false, height: CGFloat? = nil) async {
+            let view = MenuFrame(content: MenuView(controller: c, showsModules: modules, maximumHeight: height ?? 2_000))
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), titled: false)
+        }
+        await menu(idle, "01-menu-idle")
+        await menu(until, "02-menu-until")
+        await menu(invalid, "03-menu-invalid-duration")
+        await menu(permission, "04-menu-permission")
+        await menu(busy, "05-menu-running")
+        await menu(busy, "06-menu-running-modules", modules: true)
+        await menu(off, "07-menu-monitor-off")
+        await menu(failing, "08-menu-check-failed")
+        let c = makeController(history: past), size = CGSize(width: 980, height: 800)
+        func history(_ name: String, _ size: CGSize, _ view: HistoryView) async { await render(view, size: size, to: file(name), title: "History") }
+        await history("10-report-night", size, HistoryView(controller: c, selection: past[0].id))
+        await history("11-report-issue", size, HistoryView(controller: c, selection: past[0].id, issue: 0))
+        await history("12-report-one-timeout", size, HistoryView(controller: c, selection: past[1].id))
+        await history("13-report-long-name", CGSize(width: 980, height: 1_000), HistoryView(controller: c, selection: past[3].id))
+        await history("14-report-small-window", CGSize(width: 680, height: 560), HistoryView(controller: c, selection: past[0].id))
+        await history("15-report-older-session", CGSize(width: 980, height: 560), HistoryView(controller: c, selection: past[4].id))
+        await history("16-history-table", CGSize(width: 980, height: 460), HistoryView(controller: c, selection: past[0].id, mode: .table))
+        await history("17-compare", CGSize(width: 980, height: 940), HistoryView(controller: c, selection: past[0].id, mode: .compare, compareWith: past[3].id))
+        await history("18-compare-missing", CGSize(width: 980, height: 900), HistoryView(controller: c, selection: past[1].id, mode: .compare, compareWith: past[4].id))
+        await history("19-history-empty", CGSize(width: 980, height: 460), HistoryView(controller: makeController()))
+        await history("20-history-search", CGSize(width: 980, height: 560), HistoryView(controller: c, selection: past[2].id, query: "nas"))
+        if !real.isEmpty {
+            let c = makeController(history: real)
+            await history("21-real-session", size, HistoryView(controller: c, selection: real[0].id))
+            await history("22-real-session-issue", size, HistoryView(controller: c, selection: real[0].id, issue: 0))
+        }
+        await render(StatisticsView(controller: busy), size: CGSize(width: 860, height: 800), to: file("30-live-report"), title: "Session Report")
+        await render(StatisticsView(controller: busy, pane: .network), size: CGSize(width: 860, height: 740), to: file("31-live-network"), title: "Session Report")
+        await render(StatisticsView(controller: makeController()), size: CGSize(width: 860, height: 460), to: file("32-live-empty"), title: "Session Report")
+        await render(SettingsView(controller: until, tab: .general), size: CGSize(width: 540, height: 620), to: file("33-settings"), title: "Settings")
+    }
+    for c in [busy, off, failing] { c.stop() }
+}
+
+/// 72 minutes of an upload in a few seconds: the app's own controller on a clock that is moved by hand.
+@MainActor
+func replayedUpload() async -> SessionController {
+    final class Source: InterfaceCounterReading, HTTPProbing, @unchecked Sendable {
+        let lock = NSLock()
+        var behind: TimeInterval = 72 * 60 + 38, sent: UInt64 = 5_000_000, received: UInt64 = 9_000_000, last = Date.distantPast
+        var now: Date { lock.withLock { Date().addingTimeInterval(-behind) } }
+        func read() -> [InterfaceCounterSample] {
+            lock.withLock {
+                sent += behind > 600 && behind < 900 ? 800 : UInt64(wave(Int(behind / 10)) * 10)
+                received += 400_000
+                return [InterfaceCounterSample(name: "en0", index: 4, flags: [.up, .running, .broadcast], bytesIn: received, bytesOut: sent)]
+            }
+        }
+        func advance() { lock.withLock { behind = max(0, behind - 10) } }
+        func probe(_ request: ProbeRequest) async -> ProbeResult {
+            let bad = lock.withLock { behind > 840 && behind < 890 }
+            return ProbeResult(url: request.url, startedAt: now, duration: 0.024, outcome: bad ? .timedOut : .success(status: 204), httpStatus: bad ? nil : 204)
+        }
+        func resetConnections() {}
+    }
+    let source = Source()
+    let c = makeController(prober: source, jiggler: FakeJiggler(permitted: true), counters: source, history: redesignHistory(), now: { source.now }) {
+        $0.apply(.largeUpload); $0.sessionName = "Client footage"; $0.durationPreset = .custom; $0.customDurationMinutes = 90; $0.monitorInterval = 10
+    }
+    var steps = 0
+    c.monitorPause = { [weak c] interval in
+        guard let c, source.lock.withLock({ source.behind }) > 0 else { return (try? await Task.sleep(for: .seconds(interval))) ?? () }
+        source.advance()
+        steps += 1
+        guard steps % 6 == 0 else { return await Task.yield() }
+        // One check per simulated minute: switching Connectivity off and on starts one at once.
+        let before = c.statistics.completedCount
+        c.settings.probeEnabled = false
+        c.settings.probeEnabled = true
+        for _ in 0..<200 where c.statistics.completedCount == before { try? await Task.sleep(for: .milliseconds(2)) }
+    }
+    c.start()
+    while source.lock.withLock({ source.behind }) > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+    try? await Task.sleep(for: .milliseconds(300))
+    return c
+}
+
+/// The frames of the demo recording: the real menu and History window with simulated sessions,
+/// driven by the same jump and clicks a person would use. Also the menus with their switches.
+@MainActor
+func demoFrames(_ dir: URL) async {
+    let past = redesignHistory()
+    let idle = makeController(history: past) { $0.apply(.largeUpload); $0.sessionName = "Client footage"; $0.notificationsEnabled = true; $0.monitorInterval = 2 }
+    // Controls have their colours only in the key window, and the first activation takes a moment.
+    for dark in [false, true] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let menu = MenuFrame(content: MenuView(controller: idle, showsModules: true, maximumHeight: 2_000))
+        let window = makeWindow(menu, size: NSHostingView(rootView: menu).fittingSize, titled: false, title: "")
+        for _ in 0..<30 where !window.isKeyWindow { try? await Task.sleep(for: .milliseconds(100)) }
+        window.makeFirstResponder(nil)
+        await capture(window, to: dir.appending(path: "menu-start-\(dark ? "dark" : "light").png"))
+        window.orderOut(nil)
+    }
+    let window = makeWindow(HistoryView(controller: makeController(history: past), selection: past[0].id), size: CGSize(width: 980, height: 800), titled: true, title: "History")
+    window.makeFirstResponder(nil)
+    await capture(window, to: dir.appending(path: "10-report.png"))
+    ReportNavigation.shared.issueSession = past[0].id
+    await capture(window, to: dir.appending(path: "20-issue.png"))
+    // Click along the chart: the pinned time and its values follow.
+    for step in 0..<14 {
+        let point = NSPoint(x: 430 + 36 * Double(step), y: 390)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: step, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0).map { NSApp.postEvent($0, atStart: false) }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        await capture(window, to: dir.appending(path: "\(30 + step)-click.png"))
+    }
+    window.orderOut(nil)
+}

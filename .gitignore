@@ -1,0 +1,41 @@
+# SwiftPM
+.build/
+.swiftpm/
+
+# App bundles and disk images
+/build
+/build.noindex/
+*.app
+*.dSYM/
+*.zip
+*.dmg
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+
+# macOS
+.DS_Store
+
+# Local configuration
+.env
+.env.*
+*.local
+.claude/settings.local.json
+
+# Signing material: never belongs in Git
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain-db
+AuthKey_*
+
+# Exported or copied session data
+history.json
+session.json
+*.csv

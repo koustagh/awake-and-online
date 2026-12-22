@@ -1,0 +1,29 @@
+name: I tested it
+description: Tell us that something works, or doesn't, on a setup that is still open
+labels: [tested]
+body:
+  - type: dropdown
+    id: check
+    attributes:
+      label: What did you test?
+      options:
+        - macOS 15
+        - A session of eight hours or more
+        - Sleep and wake
+        - Wi-Fi off and on
+        - VPN or proxy
+        - Building from source on another Mac
+        - VoiceOver or another accessibility setting
+        - Something else
+    validations: { required: true }
+  - type: input
+    id: setup
+    attributes:
+      label: Mac, macOS version and app version
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you see?
+      description: For a VPN, the type is enough (full tunnel, split tunnel, per app). Please leave out your employer, addresses and server names.
+    validations: { required: true }

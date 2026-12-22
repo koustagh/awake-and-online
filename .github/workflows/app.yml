@@ -1,0 +1,28 @@
+# Tests and builds the app. No signing, no secrets, nothing is published.
+# Only by hand for now: gh workflow run app.yml. To run it for pull requests, add
+#   pull_request: { branches: [main] }
+# and never pull_request_target, which would give code from a fork access to the repository.
+name: App
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: xcode-27 # Swift 6.4; the standard image, not a larger (paid) one
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: scripts/test.sh
+      - run: scripts/build-app.sh

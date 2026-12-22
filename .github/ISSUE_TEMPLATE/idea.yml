@@ -1,0 +1,14 @@
+name: Idea
+description: Something the app should do
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: When did you last miss this?
+      description: A real situation helps more than a description of the feature.
+    validations: { required: true }
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do now instead?
