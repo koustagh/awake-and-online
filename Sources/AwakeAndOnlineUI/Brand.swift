@@ -92,7 +92,8 @@ public enum BrandMark {
         let path = CGMutablePath()
         for arc in [outer, inner] {
             // Start each arc as its own subpath, so the two arcs never join.
-            path.move(to: CGPoint(x: center.x + arc.radius * cos(rad(arc.from)), y: center.y + arc.radius * sin(rad(arc.from))),
+            let start: CGFloat = rad(arc.from)
+            path.move(to: CGPoint(x: center.x + arc.radius * CoreGraphics.cos(start), y: center.y + arc.radius * CoreGraphics.sin(start)),
                       transform: t)
             path.addArc(center: center, radius: arc.radius, startAngle: rad(arc.from), endAngle: rad(arc.to),
                         clockwise: false, transform: t)
