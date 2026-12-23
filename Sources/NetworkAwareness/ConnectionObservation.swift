@@ -13,6 +13,7 @@ public struct ConnectionObservation: Equatable, Sendable {
     public var requestBytesSent: Int64 = 0
     public var responseBytesReceived: Int64 = 0
     public var connectDuration: TimeInterval?
+    public var timings = ConnectionTimings()
     public var isCellular = false
     public var isExpensive = false
     public var isConstrained = false
@@ -28,6 +29,33 @@ public struct ConnectionObservation: Equatable, Sendable {
         self.isProxyConnection = isProxyConnection
         self.isReusedConnection = isReusedConnection
         self.networkProtocol = networkProtocol
+    }
+}
+
+/// How long each step of one request took. nil means that the step didn't happen or wasn't reported,
+/// never that it took no time: a reused connection has no lookup, no TCP and no TLS.
+public struct ConnectionTimings: Equatable, Sendable {
+    public typealias Span = (start: Date?, end: Date?)
+
+    public var domainLookup: TimeInterval?
+    /// Without TLS, which URLSession counts as part of connecting.
+    public var tcp: TimeInterval?
+    public var tls: TimeInterval?
+    /// From the last byte of the request to the first of the response: the network and the server together.
+    public var firstByte: TimeInterval?
+
+    public init() {}
+
+    init(isReused: Bool, domainLookup: Span, connect: Span, secureConnection: Span, requestEnd: Date?, responseStart: Date?) {
+        func length(_ start: Date?, _ end: Date?) -> TimeInterval? {
+            guard let start, let end, end >= start else { return nil }
+            return end.timeIntervalSince(start)
+        }
+        firstByte = length(requestEnd, responseStart)
+        guard !isReused else { return }
+        self.domainLookup = length(domainLookup.start, domainLookup.end)
+        tcp = length(connect.start, secureConnection.start ?? connect.end)
+        tls = length(secureConnection.start, secureConnection.end)
     }
 }
 
@@ -65,6 +93,9 @@ public struct TransactionSnapshot: Equatable, Sendable {
         if let start = m.connectStartDate, let end = m.connectEndDate {
             o.connectDuration = end.timeIntervalSince(start)
         }
+        o.timings = ConnectionTimings(
+            isReused: m.isReusedConnection, domainLookup: (m.domainLookupStartDate, m.domainLookupEndDate), connect: (m.connectStartDate, m.connectEndDate),
+            secureConnection: (m.secureConnectionStartDate, m.secureConnectionEndDate), requestEnd: m.requestEndDate, responseStart: m.responseStartDate)
         o.isCellular = m.isCellular
         o.isExpensive = m.isExpensive
         o.isConstrained = m.isConstrained

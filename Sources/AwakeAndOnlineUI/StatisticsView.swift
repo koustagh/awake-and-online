@@ -298,13 +298,18 @@ public struct StatisticsView: View {
             StatRow("Remote address", s.lastObservation?.remoteAddress.map { addr in
                 "\(addr)" + (s.lastObservation?.remotePort.map { " port \($0)" } ?? "")
             })
+            if let o = s.lastObservation {
+                StatRow("Connection", o.isReusedConnection ? "Kept from an earlier check" : "New for this check")
+                StatRow("DNS / TCP / TLS", o.timings.connecting)
+                StatRow("First byte after", o.timings.firstByte.map(StatFormat.responseTime))
+            }
             if let notes = s.classification?.notes, !notes.isEmpty {
                 StatRow("Notes", notes.joined(separator: " "))
             }
         } header: {
             Text("Connection diagnostics")
         } footer: {
-            Footnote("Best guess for this app's last check only, from the local address and interface list. A tunnel interface is not proof of an active VPN or of encryption, and other apps may be routed differently (split tunnel, per-app VPN, proxies).")
+            Footnote("The times are from the last check that reached the network. A kept connection has no DNS, TCP or TLS step. Route: best guess for this app's last check only, from the local address and interface list. A tunnel interface is not proof of an active VPN or of encryption, and other apps may be routed differently (split tunnel, per-app VPN, proxies).")
         }
         Section("Mouse Jiggler") {
             StatRow("Accessibility", controller.jiggler.hasPermission ? "Granted" : "Not granted")

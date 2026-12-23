@@ -154,6 +154,9 @@ public struct StatisticsReport {
         let o = s.lastObservation
         row("Local address", o?.localAddress.map { "\($0)" + (o?.localPort.map { " port \($0)" } ?? "") })
         row("Remote address", o?.remoteAddress.map { "\($0)" + (o?.remotePort.map { " port \($0)" } ?? "") })
+        row("Connection", o.map { $0.isReusedConnection ? "kept from an earlier check" : "new for this check" })
+        row("DNS / TCP / TLS", o?.timings.connecting)
+        row("First byte after", o?.timings.firstByte.map(StatFormat.responseTime))
         if let notes = s.classification?.notes, !notes.isEmpty { row("Notes", notes.joined(separator: " ")) }
 
         section("Mouse Jiggler")
@@ -261,5 +264,13 @@ public struct StatisticsReport {
         }
         flush()
         return result
+    }
+}
+
+public extension ConnectionTimings {
+    /// "12 ms / 18 ms / 24 ms"; nil when no step is known, — for a single unknown one.
+    var connecting: String? {
+        guard domainLookup != nil || tcp != nil || tls != nil else { return nil }
+        return [domainLookup, tcp, tls].map { $0.map(StatFormat.responseTime) ?? "—" }.joined(separator: " / ")
     }
 }
