@@ -163,6 +163,17 @@ private final class World: InterfaceCounterReading, @unchecked Sendable {
     }
 }
 
+private final class SwitchProber: HTTPProbing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _fails = false
+    var fails: Bool { get { lock.withLock { _fails } } set { lock.withLock { _fails = newValue } } }
+    func probe(_ request: ProbeRequest) async -> ProbeResult {
+        let fails = fails
+        return ProbeResult(url: request.url, startedAt: t0, duration: 0.01, outcome: fails ? .timedOut : .success(status: 200), httpStatus: fails ? nil : 200)
+    }
+    func resetConnections() {}
+}
+
 @MainActor @Suite struct TransferWatchControllerTests {
     private let world = World()
     private let notifier = FakeNotifier()
@@ -184,6 +195,94 @@ private final class World: InterfaceCounterReading, @unchecked Sendable {
                                   now: { t0 + world.seconds }, uptime: { world.seconds })
         c.monitorPause = { _ in await Task.yield() }
         return c
+    }
+
+    // MARK: Recovery
+
+    /// One check at the current moment, as the controller reports it.
+    private func check(_ c: SessionController, _ prober: SwitchProber, fails: Bool) async {
+        prober.fails = fails
+        let before = c.statistics.completedCount
+        c.settings.probeEnabled = false
+        c.settings.probeEnabled = true
+        await until { c.statistics.completedCount > before }
+    }
+
+    @Test func saysThatActivityStayedLowAfterTheEndpointCameBack() async throws {
+        let prober = SwitchProber(), c = controller(prober: prober) { $0.probeEnabled = true; $0.probeInterval = 900; $0.transferWatchMinutes = 5 }
+        c.start()
+        await until { c.statistics.completedCount == 1 }
+        await pass(300, up: 1_000_000)
+        await check(c, prober, fails: false)
+        await pass(30, up: 1_000_000)
+        await pass(30, up: 100)
+        await check(c, prober, fails: true)
+        await pass(60, up: 100)
+        await check(c, prober, fails: true)
+        await pass(60, up: 100)
+        await check(c, prober, fails: false)
+        await pass(600, up: 100)
+        c.stop()
+        // The low period reached its five minutes after the response: one notification, not two.
+        #expect(notifier.posts == ["Endpoint check failed", "Endpoint responded again", "Upload activity still low"])
+        let s = try #require(c.history.first), r = try #require(s.transferWatch?.recoveries?.first)
+        #expect(s.transferWatch?.recoveries?.count == 1 && !r.resumed && abs(r.duration - 600) <= 20)
+        #expect(s.timeline?.events.contains { $0.kind == .uploadStillLow } == true)
+        let report = SessionReport(s) { _ in "3:22" }
+        #expect(report.headline == "Endpoint responded again at 3:22. Upload activity remained low for the following \(ConnectivityDisplay.duration(r.duration)).")
+        #expect(report.issues.map { $0.observations.map(\.title) } == [["Upload activity stayed low after the endpoint responded", "2 checks got no response"]])
+        #expect(try JSONDecoder().decode(TransferWatchLog.self, from: JSONEncoder().encode(#require(s.transferWatch))) == s.transferWatch)
+    }
+
+    @Test func resumedActivityIsNotAStuckTransfer() async {
+        let prober = SwitchProber(), c = controller(prober: prober) { $0.probeEnabled = true; $0.probeInterval = 900; $0.transferWatchMinutes = 5 }
+        c.start()
+        await until { c.statistics.completedCount == 1 }
+        await pass(300, up: 1_000_000)
+        await check(c, prober, fails: true)
+        await pass(120, up: 0)
+        await check(c, prober, fails: false)
+        await pass(60, up: 0)
+        await pass(120, up: 1_000_000)
+        await pass(400, up: 0)                                       // a later drop has another reason
+        c.stop()
+        #expect(c.history.first?.transferWatch?.recoveries == nil && c.history.first?.transferWatch?.periodCount == 1)
+    }
+
+    @Test func onlyADropAroundTheSilenceCounts() {
+        func recoveries(_ body: (inout Feed) -> Void) -> [TransferRecovery]? {
+            var f = Feed()
+            _ = f.run(300, up: 900)
+            body(&f)
+            _ = f.run(900, up: 1)
+            return f.watch.summary.recoveries
+        }
+        func outage(_ f: inout Feed, lastAnswer: TimeInterval?) {
+            f.watch.checkFailed(at: at(f.time), lastAnswer: lastAnswer.map(at))
+            _ = f.run(60, up: 1)
+            f.watch.checkAnswered(at: at(f.time))
+        }
+        #expect(recoveries { outage(&$0, lastAnswer: 290) }?.count == 1)
+        // The endpoint still answered after the traffic had stopped.
+        #expect(recoveries { _ = $0.run(120, up: 1); outage(&$0, lastAnswer: 410) } == nil)
+        // No answer before: nothing shows that the endpoint became silent.
+        #expect(recoveries { outage(&$0, lastAnswer: nil) } == nil)
+        // It never answered again.
+        #expect(recoveries { $0.watch.checkFailed(at: at($0.time), lastAnswer: at(290)) } == nil)
+        // The Mac slept in between.
+        #expect(recoveries { outage(&$0, lastAnswer: 290); _ = $0.run(100, up: 1); $0.watch.interrupt() } == nil)
+        // Silent again before anything could be said: the time counts from the last answer.
+        let again = recoveries { outage(&$0, lastAnswer: 290); _ = $0.run(100, up: 1); outage(&$0, lastAnswer: 360) }
+        #expect(again?.count == 1 && again?.first?.firstFailure == t0 + 300 && again?.first?.response == t0 + 520)
+    }
+
+    @Test func recoveryWordingClaimsNoCauseAndNoFailure() {
+        var r = TransferRecovery(direction: .upload, firstFailure: t0, response: t0 + 480, end: t0 + 1_080, duration: 600)
+        let text = TransferWatchDisplay.stillLow(r, thresholdKB: 50) { _ in "03:22" }
+        #expect(text.title == "Upload activity still low")
+        #expect(text.body == "Endpoint responded again at 03:22. Upload activity remained low for the following 10 min. Low is below 50 KB/s on average for the whole Mac, so it doesn't show whether a transfer failed or finished.")
+        r.resumed = true
+        #expect(TransferWatchDisplay.sequence(r) { _ in "03:22" }.hasSuffix("10 min, then resumed."))
     }
 
     // MARK: Auto-Stop

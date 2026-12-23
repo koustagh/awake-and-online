@@ -123,8 +123,10 @@ public final class SessionController {
     /// Battery and power adapter as macOS last reported them; nil when it doesn't say.
     public private(set) var power: PowerStatus?
     @ObservationIgnored private var powerRecorder = PowerRecorder()
-    /// Uptime of the latest check in this session that got a response.
-    @ObservationIgnored private var lastAnswer: TimeInterval?
+    /// The latest check that got a response, since Start or the last pause.
+    @ObservationIgnored private var lastAnswer: Moment?
+    /// When a notification about activity that stayed low after a recovery was sent.
+    @ObservationIgnored private var recoveryNotices: [TransferDirection: TimeInterval] = [:]
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var scheduleTask: Task<Void, Never>?
 
@@ -185,6 +187,7 @@ public final class SessionController {
         self.origin = origin
         alerts = ConnectivityAlerts()
         lowNotices = [:]
+        recoveryNotices = [:]
         sessionName = SessionName.clean(settings.sessionName)
         sessionPreset = settings.preset
         modulesUsed = []
@@ -450,6 +453,7 @@ public final class SessionController {
 
     public func suspend(_ reason: SuspendReason) {
         suspendReasons.insert(reason)
+        lastAnswer = nil
         stopTransferTest()
         expiryTask?.cancel()  // re-armed on resume; checked against the wall clock
         if state == .running {
@@ -692,6 +696,8 @@ public final class SessionController {
                 recorder?.event(direction == .upload ? .uploadStart : .downloadStart, at: moment().earlier(by: max(0, now().timeIntervalSince(since))))
             case .low(let direction, _):
                 noteLowActivity(direction)
+            case .stillLow(let recovery):
+                noteStillLow(recovery)
             case .resumed(let direction):
                 recorder?.event(direction == .upload ? .uploadActive : .downloadActive, at: moment())
                 // Only after a notification that it was low.
@@ -719,7 +725,7 @@ public final class SessionController {
             return
         }
         guard let since = watch.quiet(at: moment()), uptime() - since.uptime >= Double(settings.autoStopMinutes) * 60 else { return }
-        if settings.probeEnabled, (lastAnswer ?? -.infinity) < since.uptime { return }
+        if settings.probeEnabled, (lastAnswer?.uptime ?? -.infinity) < since.uptime { return }
         end(.manual, automatic: .lowActivity(watch.directions, thresholdKB: watch.thresholdKB, minutes: settings.autoStopMinutes))
     }
 
@@ -733,8 +739,21 @@ public final class SessionController {
         guard let noted = transferWatch?.summary.periods.last(where: { $0.direction == direction }) else { return }
         // Every period is recorded, but notifications keep a distance.
         if let last = lowNotices[direction], last == .infinity || uptime() - last < Self.noticeSpacing { return }
+        // Whether activity follows the recovery is about to be known: one notification then, not two.
+        if transferWatch?.isRecovering(direction) == true { return }
         lowNotices[direction] = .infinity  // until activity resumes
         let text = TransferWatchDisplay.alert(noted, thresholdKB: settings.transferWatchThresholdKB)
+        notify(text.title, text.body)
+    }
+
+    private func noteStillLow(_ recovery: TransferRecovery) {
+        let direction = recovery.direction
+        recorder?.event(direction == .upload ? .uploadStillLow : .downloadStillLow, detail: ConnectivityDisplay.duration(recovery.duration), at: moment())
+        if let last = recoveryNotices[direction], uptime() - last < Self.noticeSpacing { return }
+        recoveryNotices[direction] = uptime()
+        // This one says that it's low, too.
+        if case .low = transferWatch?.status(direction) { lowNotices[direction] = .infinity } else { lowNotices[direction] = uptime() }
+        let text = TransferWatchDisplay.stillLow(recovery, thresholdKB: settings.transferWatchThresholdKB)
         notify(text.title, text.body)
     }
 
@@ -800,7 +819,13 @@ public final class SessionController {
                                                  interfaces: InterfaceInventory.current())
         statistics.record(result, classification: classification)
         if result.outcome != .cancelled {
-            if result.isReachable { lastAnswer = uptime() } else { transferWatch?.restartQuiet() }
+            if result.isReachable {
+                lastAnswer = moment()
+                transferWatch?.checkAnswered(at: moment())
+            } else {
+                transferWatch?.restartQuiet()
+                transferWatch?.checkFailed(at: moment().earlier(by: result.duration), lastAnswer: lastAnswer)
+            }
             statistics.timeline.record(reachable: result.isReachable, hasNetwork: lastPath?.hasNetwork, failure: result.failure,
                                        duration: result.duration, at: moment())
             recorder?.check(reachable: result.isReachable, succeeded: result.outcome.isSuccess, status: result.httpStatus,
