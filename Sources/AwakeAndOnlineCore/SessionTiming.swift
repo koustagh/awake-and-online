@@ -54,6 +54,72 @@ public enum SessionEndReason: String, Codable, Sendable {
     }
 }
 
+/// Why the app ended a session by itself, apart from the timer and the schedule. Since 1.1.0.
+/// Kept next to `SessionEndReason`: older versions can't read a new value there and would lose the
+/// whole history. They show such a session as "Stopped".
+public struct AutomaticEnd: Codable, Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case lowActivity
+        /// Of a newer version.
+        case other
+    }
+
+    public var kind: Kind
+    /// For low activity: what was watched, the rate, and how long it stayed below.
+    public var directions: [TransferDirection]?
+    public var thresholdKB: Int?
+    public var minutes: Int?
+
+    public static func lowActivity(_ directions: [TransferDirection], thresholdKB: Int, minutes: Int) -> Self {
+        Self(kind: .lowActivity, directions: directions, thresholdKB: thresholdKB, minutes: minutes)
+    }
+
+    init(kind: Kind, directions: [TransferDirection]? = nil, thresholdKB: Int? = nil, minutes: Int? = nil) {
+        (self.kind, self.directions, self.thresholdKB, self.minutes) = (kind, directions, thresholdKB, minutes)
+    }
+
+    private enum Key: String, CodingKey { case kind, directions, thresholdKB, minutes }
+
+    /// Never fails, for the same reason.
+    public init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: Key.self)
+        kind = (try? c?.decode(String.self, forKey: .kind)).flatMap(Kind.init) ?? .other
+        directions = try? c?.decodeIfPresent([TransferDirection].self, forKey: .directions)
+        thresholdKB = try? c?.decodeIfPresent(Int.self, forKey: .thresholdKB)
+        minutes = try? c?.decodeIfPresent(Int.self, forKey: .minutes)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(kind.rawValue, forKey: .kind)
+        try c.encodeIfPresent(directions, forKey: .directions)
+        try c.encodeIfPresent(thresholdKB, forKey: .thresholdKB)
+        try c.encodeIfPresent(minutes, forKey: .minutes)
+    }
+
+    /// For lists: "Ended after low activity".
+    public var title: String {
+        switch kind {
+        case .lowActivity: "Ended after low activity"
+        case .other: "Ended automatically"
+        }
+    }
+
+    /// What was measured, and what it doesn't show.
+    public var explanation: String {
+        switch kind {
+        case .lowActivity:
+            "\(activity.prefix(1).uppercased() + activity.dropFirst()) of this Mac stayed below \(thresholdKB ?? 0) KB/s on average for \(ConnectivityDisplay.duration(Double(minutes ?? 0) * 60)). It doesn't show whether a transfer finished."
+        case .other: "A newer version of the app recorded the reason."
+        }
+    }
+
+    private var activity: String {
+        let names = (directions ?? []).map(\.rawValue)
+        return (names.isEmpty ? "network" : names.joined(separator: " and ")) + " activity"
+    }
+}
+
 /// Opt-in daily schedule: on the selected weekdays a session runs from the
 /// start time to the stop time. A stop time at or before the start time means
 /// the window ends the next day (overnight). Times are local wall-clock times,

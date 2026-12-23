@@ -49,7 +49,11 @@ public struct MenuView: View {
     private var watchLine: WatchLine? {
         guard controller.isMonitoring, let watch = controller.transferWatch, watch.directions.contains(direction) else { return nil }
         let isLow = if case .low = watch.status(direction) { true } else { false }
-        return WatchLine(text: "Watch: " + TransferWatchDisplay.status(watch, direction).lowercasedFirst, isLow: isLow)
+        var text = "Watch: " + TransferWatchDisplay.status(watch, direction).lowercasedFirst
+        if let left = controller.autoStopCountdown {
+            text += ". Session ends in about \(max(1, Int((left / 60).rounded(.up)))) min if activity stays low"
+        }
+        return WatchLine(text: text, isLow: isLow)
     }
 
     /// `showsModules` and `maximumHeight` are for the review tool.
@@ -370,6 +374,7 @@ public struct MenuView: View {
             return "\(StatFormat.countdown(endsAt.timeIntervalSince(date))) left  ·  Ends at \(SessionEnd.text(endsAt, from: date, calendar: controller.calendar))"
         }
         if let end = controller.scheduledEnd { return "Scheduled  ·  Ends at \(SessionEnd.text(end, from: date, calendar: controller.calendar))" }
+        if controller.settings.isAutoStopActive { return "Runs until activity stays low, or you stop it" }
         return "Runs until you stop it"
     }
 
@@ -482,10 +487,6 @@ public struct MenuView: View {
         NSApp.activate()
         openWindow(id: id)
     }
-}
-
-private extension String {
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
 
 /// The last half hour of one direction, from the steps the session records anyway.

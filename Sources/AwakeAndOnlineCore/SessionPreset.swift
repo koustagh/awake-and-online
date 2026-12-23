@@ -73,6 +73,7 @@ public extension AppSettings {
         guard let modules = preset.modules else { return nil }
         var text = "Switches on \(modules.summary)."
         if !watchedDirections.isEmpty, !notificationsEnabled { text += " Notifications are off, so low activity is only recorded." }
+        if let autoStopCaption { text += " " + autoStopCaption }
         if schedule.enabled { text += " Scheduled sessions use it too." }
         return text
     }
@@ -84,8 +85,14 @@ public extension AppSettings {
             parts.append("Also watches \(watchedDirections.map { $0.title.lowercased() }.joined(separator: " and ")) activity"
                 + (notificationsEnabled ? "." : ". Notifications are off, so a drop is only recorded."))
         }
+        if let autoStopCaption { parts.append(autoStopCaption) }
         if schedule.enabled { parts.append("Scheduled sessions use these modules too.") }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    /// Before a session, so that nobody is surprised by its end.
+    private var autoStopCaption: String? {
+        isAutoStopActive ? "The session ends by itself after \(ConnectivityDisplay.duration(Double(autoStopMinutes) * 60)) of low activity." : nil
     }
 
     /// Leaving Custom keeps its switches, and choosing Custom brings them back.

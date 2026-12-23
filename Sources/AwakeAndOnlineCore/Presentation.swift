@@ -121,7 +121,7 @@ public extension NetworkMonitorStatistics {
 
 public extension SessionSummary {
     /// How the session ended; an incomplete one has no known end.
-    var endTitle: String { isIncomplete == true ? "Ended unexpectedly" : endReason.title }
+    var endTitle: String { isIncomplete == true ? "Ended unexpectedly" : automaticEnd?.title ?? endReason.title }
 
     /// System-wide transfer of the session, or nil if Network Monitor didn't measure it.
     var macTransfer: TransferPair? {
@@ -187,4 +187,8 @@ public extension SessionDisplay {
     static func connectivityHeadline(_ status: ConnectivityStatus, enabled: Bool) -> String {
         status == .off && enabled ? "Checks start with the session" : status.headline
     }
+}
+
+public extension String {
+    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
