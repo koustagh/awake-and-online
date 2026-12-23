@@ -170,7 +170,7 @@ public final class SessionController {
             return false
         }
         if settings.batteryIsTooLow(power), let percent = power?.percent {
-            let text = "The battery is at \(percent)%, and Settings › Keep Awake ends sessions at \(settings.batteryLimit)%. Connect the power adapter or change the limit."
+            let text = "The battery is at \(percent)%, and the session rules end sessions at \(settings.batteryLimit)%. Connect the power adapter or change the limit in Settings › General."
             lastError = text
             if origin == .scheduled { notify("Scheduled session didn't start", text) }
             return false

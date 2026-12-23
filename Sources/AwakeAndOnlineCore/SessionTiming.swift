@@ -125,7 +125,7 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         case .lowActivity:
             "\(activity.prefix(1).uppercased() + activity.dropFirst()) of this Mac stayed below \(thresholdKB ?? 0) KB/s on average for \(ConnectivityDisplay.duration(Double(minutes ?? 0) * 60)). It doesn't show whether a transfer finished."
         case .lowBattery:
-            "The battery was at \(percent ?? 0)% without a power adapter, and the limit in Settings was \(limit ?? 0)%. The app stopped keeping the Mac awake, and it doesn't start the session again."
+            "The battery was at \(percent ?? 0)% without a power adapter, and the session rules end a session at \(limit ?? 0)%. The app no longer keeps the Mac awake, and the session doesn't start again by itself."
         case .other: "A newer version of the app recorded the reason."
         }
     }
@@ -221,6 +221,66 @@ public enum SessionEnd {
         case 0: time(end)
         case 1: time(end) + " tomorrow"
         default: end.formatted(.dateTime.weekday(.abbreviated)) + " " + time(end)
+        }
+    }
+}
+
+/// The conditions that end a session, in one place: the time, low activity, a low battery.
+/// Whichever is met first ends it. The time has its own line in the menu.
+public enum SessionRules {
+    /// "after 15 min of low activity, or at 20% battery"; nil when only the time counts.
+    public static func summary(_ settings: AppSettings) -> String? {
+        let activity = settings.isAutoStopActive ? "after \(ConnectivityDisplay.duration(Double(settings.autoStopMinutes) * 60)) of low \(direction(settings))activity" : nil
+        let battery = settings.batteryProtectionEnabled ? "at \(settings.batteryLimit)% battery" : nil
+        let parts = [activity, battery].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: ", or ")
+    }
+
+    /// What is close to happening; nil while nothing is. `countdown` is the time Auto-Stop has left.
+    public static func progress(_ settings: AppSettings, countdown: TimeInterval?, power: PowerStatus?) -> String? {
+        var parts: [String] = []
+        if let countdown { parts.append("Activity is low, about \(max(1, Int((countdown / 60).rounded(.up)))) min left") }
+        if settings.batteryProtectionEnabled, let power, power.isOnBattery, let percent = power.percent { parts.append("Battery at \(percent)%") }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+    }
+
+    private static func direction(_ settings: AppSettings) -> String {
+        settings.watchedDirections.count == 1 ? settings.watchedDirections[0].rawValue + " " : ""
+    }
+}
+
+/// Which traffic the low-activity rule looks at: the directions of Transfer Watch.
+public enum WatchedActivity: String, CaseIterable, Identifiable, Sendable {
+    case upload, download, both
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .upload: "Upload"
+        case .download: "Download"
+        case .both: "Upload and download"
+        }
+    }
+}
+
+public extension AppSettings {
+    /// nil when nothing is watched.
+    var watchedActivity: WatchedActivity? {
+        get { transferWatchUpload ? (transferWatchDownload ? .both : .upload) : transferWatchDownload ? .download : nil }
+        set {
+            transferWatchUpload = newValue == .upload || newValue == .both
+            transferWatchDownload = newValue == .download || newValue == .both
+        }
+    }
+
+    /// The rule as one switch: it brings what it needs, the Network Monitor and something to watch.
+    var endsAfterLowActivity: Bool {
+        get { isAutoStopActive }
+        set {
+            autoStopEnabled = newValue
+            guard newValue else { return }
+            networkMonitorEnabled = true
+            if watchedActivity == nil { watchedActivity = .both }
         }
     }
 }

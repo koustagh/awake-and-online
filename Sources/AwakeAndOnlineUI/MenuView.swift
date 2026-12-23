@@ -28,7 +28,7 @@ public struct MenuView: View {
         var latency: TimeInterval?
         var watch: WatchLine?
         var issue: String?
-        var battery: String?
+        var rules: String?
         var session: SessionSummary.ID?
     }
 
@@ -43,24 +43,14 @@ public struct MenuView: View {
         return Live(timeline: controller.timeline, up: controller.isMonitoring ? n.currentOutRate : nil, down: controller.isMonitoring ? n.currentInRate : nil,
                     total: n.sessionTransfer, isMonitoring: controller.isMonitoring, connectivity: controller.connectivity,
                     latency: controller.connectivity == .reachable ? controller.statistics.lastResponseTime : nil, watch: watchLine,
-                    issue: latest.flatMap { SessionReport($0, isRunning: true) }.flatMap { report in report.issues.isEmpty ? nil : report.status }, battery: batteryLine, session: latest?.id)
-    }
-
-    /// Only while it matters: on battery power, with a limit.
-    private var batteryLine: String? {
-        guard controller.settings.batteryProtectionEnabled, let power = controller.power, power.isOnBattery, let percent = power.percent else { return nil }
-        return "Battery \(percent)%  ·  Session ends at \(controller.settings.batteryLimit)%"
+                    issue: latest.flatMap { SessionReport($0, isRunning: true) }.flatMap { report in report.issues.isEmpty ? nil : report.status }, rules: SessionRules.progress(controller.settings, countdown: controller.autoStopCountdown, power: controller.power), session: latest?.id)
     }
 
     /// Transfer Watch for the direction that is shown.
     private var watchLine: WatchLine? {
         guard controller.isMonitoring, let watch = controller.transferWatch, watch.directions.contains(direction) else { return nil }
         let isLow = if case .low = watch.status(direction) { true } else { false }
-        var text = "Watch: " + TransferWatchDisplay.status(watch, direction).lowercasedFirst
-        if let left = controller.autoStopCountdown {
-            text += ". Session ends in about \(max(1, Int((left / 60).rounded(.up)))) min if activity stays low"
-        }
-        return WatchLine(text: text, isLow: isLow)
+        return WatchLine(text: "Watch: " + TransferWatchDisplay.status(watch, direction).lowercasedFirst, isLow: isLow)
     }
 
     /// `showsModules` and `maximumHeight` are for the review tool.
@@ -94,10 +84,9 @@ public struct MenuView: View {
                 line
                 modules
             } else {
-                running
+                running(live)
                 traffic(live)
                 endpoint(live)
-                if let battery = live.battery { Label(battery, systemImage: "battery.50percent").font(.system(size: 12)).monospacedDigit().foregroundStyle(Brand.text2) }
                 runningModules
             }
             if let error = controller.lastError { ErrorText(error) }
@@ -180,7 +169,24 @@ public struct MenuView: View {
             durations
             if controller.settings.durationPreset == .custom { customDuration }
             if controller.settings.durationPreset == .until { untilTime }
+            if let rules = SessionRules.summary(controller.settings) {
+                Button { openRules() } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: Brand.Space.xs) {
+                        Text("Also ends " + rules).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                        Spacer(minLength: Brand.Space.xs)
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
+                    }
+                    .font(.system(size: 12)).foregroundStyle(Brand.text2).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityHint("Opens Session Rules in Settings")
+            }
         }
+    }
+
+    private func openRules() {
+        SettingsNavigation.shared.requested = .general
+        NSApp.activate()
+        openSettings()
     }
 
     private func caption(_ text: String) -> some View { Text(text).font(.system(size: 13)).foregroundStyle(Brand.text2) }
@@ -343,7 +349,7 @@ public struct MenuView: View {
     // MARK: Running
 
     @ViewBuilder
-    private var running: some View {
+    private func running(_ live: Live) -> some View {
         if let startedAt = controller.startedAt {
             TimelineView(.animation(minimumInterval: 1, paused: !isVisible)) { context in
                 VStack(alignment: .leading, spacing: Brand.Space.xs) {
@@ -362,6 +368,14 @@ public struct MenuView: View {
                         Text(detail).font(.system(size: 12)).foregroundStyle(Brand.warning)
                     }
                 }
+            }
+            if let rules = SessionRules.summary(controller.settings) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Also ends " + rules).foregroundStyle(Brand.text2)
+                    if let progress = live.rules { Text(progress).monospacedDigit().foregroundStyle(Brand.text) }
+                }
+                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
             }
             if controller.endsAt != nil {
                 HStack(spacing: 6) {
@@ -382,7 +396,6 @@ public struct MenuView: View {
             return "\(StatFormat.countdown(endsAt.timeIntervalSince(date))) left  ·  Ends at \(SessionEnd.text(endsAt, from: date, calendar: controller.calendar))"
         }
         if let end = controller.scheduledEnd { return "Scheduled  ·  Ends at \(SessionEnd.text(end, from: date, calendar: controller.calendar))" }
-        if controller.settings.isAutoStopActive { return "Runs until activity stays low, or you stop it" }
         return "Runs until you stop it"
     }
 

@@ -124,6 +124,53 @@ func redesignScreens(_ dir: URL) async {
     for c in [busy, off, failing] { c.stop() }
 }
 
+/// Session rules, battery and recovery (1.1.0), light and dark.
+@MainActor
+func rulesScreens(_ dir: URL) async {
+    let start = Calendar.current.startOfDay(for: Date()) - 3_600
+    // The endpoint is silent for eight minutes, and the upload doesn't come back.
+    var stuck = simulated("Overnight upload", start: start, minutes: 277, fails: Set(254..<262), watch: true) { n in
+        n >= 254 * 6 + 3 ? (900, 2_000) : (wave(n), 60_000 + Double(n * 31 % 50) * 3_000)
+    }
+    stuck.automaticEnd = .lowActivity([.upload], thresholdKB: 50, minutes: 15)
+    var empty = simulated("Render on battery", start: start, minutes: 190, rate: { (Double($0 % 7) * 900, 4_000) })
+    empty.automaticEnd = .lowBattery(percent: 20, limit: 20)
+    empty.power = PowerLog(startedOnBattery: false, startPercent: 100, endPercent: 20, lowestPercent: 20, disconnections: 1)
+    for (minute, kind, detail) in [(31.0, TimelineEvent.Kind.powerDisconnected, "100%"), (189.9, .batteryLow, "20%"), (190, .batteryStopped, nil)] {
+        empty.timeline?.add(TimelineEvent(offset: minute * 60, kind: kind, detail: detail))
+    }
+    func rules(_ s: inout AppSettings) {
+        s.apply(.largeUpload)
+        s.sessionName = "Client footage"
+        s.durationPreset = .until
+        s.untilMinute = 7 * 60
+        s.endsAfterLowActivity = true
+        s.batteryProtectionEnabled = true
+    }
+    let idle = makeController(history: [stuck]) { rules(&$0) }
+    idle.powerChanged(PowerStatus(isOnBattery: false, percent: 100))
+    let desktop = makeController(history: []) { rules(&$0) }
+    let live = makeController { rules(&$0) }
+    live.powerChanged(PowerStatus(isOnBattery: true, percent: 64))
+    _ = await running(live)
+    let past = makeController(history: [stuck, empty])
+    for dark in [true, false] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func file(_ name: String) -> URL { dir.appending(path: "\(name)-\(dark ? "dark" : "light").png") }
+        for (c, name) in [(idle, "40-menu-rules"), (live, "41-menu-rules-running")] {
+            let view = MenuFrame(content: MenuView(controller: c, maximumHeight: 2_000))
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), titled: false)
+        }
+        await render(SettingsView(controller: idle, tab: .general), size: CGSize(width: 540, height: 900), to: file("42-settings-rules"), title: "Settings")
+        await render(SettingsView(controller: desktop, tab: .general), size: CGSize(width: 540, height: 700), to: file("43-settings-no-battery"), title: "Settings")
+        let size = CGSize(width: 980, height: 860)
+        await render(HistoryView(controller: past, selection: stuck.id), size: size, to: file("44-report-recovery"), title: "History")
+        await render(HistoryView(controller: past, selection: stuck.id, issue: 0), size: size, to: file("45-report-recovery-issue"), title: "History")
+        await render(HistoryView(controller: past, selection: empty.id), size: size, to: file("46-report-battery"), title: "History")
+    }
+    live.stop()
+}
+
 /// 72 minutes of an upload in a few seconds: the app's own controller on a clock that is moved by hand.
 @MainActor
 func replayedUpload() async -> SessionController {

@@ -144,4 +144,22 @@ private func adapter(_ percent: Int) -> PowerStatus { PowerStatus(isOnBattery: f
         s.batteryProtectionEnabled = true
         #expect(s.validationError == .batteryLimitOutOfRange)
     }
+
+    @Test func theRulesReadAsOneSentence() {
+        var s = AppSettings()
+        #expect(SessionRules.summary(s) == nil && !s.endsAfterLowActivity)
+        s.endsAfterLowActivity = true
+        #expect(s.networkMonitorEnabled && s.watchedActivity == .both && s.validationError == nil)
+        #expect(SessionRules.summary(s) == "after 15 min of low activity")
+        s.watchedActivity = .upload
+        s.batteryProtectionEnabled = true
+        #expect(SessionRules.summary(s) == "after 15 min of low upload activity, or at 20% battery")
+        #expect(SessionRules.progress(s, countdown: nil, power: adapter(50)) == nil)
+        #expect(SessionRules.progress(s, countdown: 430, power: battery(64)) == "Activity is low, about 8 min left  ·  Battery at 64%")
+        // Without anything to watch the rule isn't active, and says nothing.
+        s.apply(.overnight)
+        #expect(!s.endsAfterLowActivity && SessionRules.summary(s) == "at 20% battery")
+        s.apply(.largeDownload)
+        #expect(s.watchedActivity == .download && s.endsAfterLowActivity)
+    }
 }

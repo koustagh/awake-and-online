@@ -851,7 +851,7 @@ if environment["REVIEW_MODE"] != nil {  // US English, whatever this Mac is set 
 let arguments = if let mode = environment["REVIEW_MODE"], let directory = environment["REVIEW_OUTPUT"] {
     [CommandLine.arguments[0], mode, directory]
 } else { CommandLine.arguments }
-guard arguments.count >= 3, ["assets", "dmg", "screens", "interruptions", "timeline", "presets", "report", "redesign", "demo", "marketing", "performance"].contains(arguments[1]) else {
+guard arguments.count >= 3, ["assets", "dmg", "screens", "interruptions", "timeline", "presets", "report", "redesign", "rules", "demo", "marketing", "performance"].contains(arguments[1]) else {
     print("usage: DesignSnapshots assets|dmg|screens|interruptions|marketing|performance <output directory>")
     exit(2)
 }
@@ -880,6 +880,7 @@ final class ReviewDelegate: NSObject, NSApplicationDelegate {
             case "timeline": await timelineScreens(output)
             case "report": await reportScreens(output)
             case "redesign": await redesignScreens(output)
+            case "rules": await rulesScreens(output)
             case "demo": await demoFrames(output)
             case "marketing": await Replay.screens(output)
             default: await screens(output)
