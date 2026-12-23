@@ -2,6 +2,13 @@ import AwakeAndOnlineCore
 import NetworkAwareness
 import SwiftUI
 
+/// Which pane to show when another view opens Settings.
+@MainActor @Observable
+public final class SettingsNavigation {
+    public static let shared = SettingsNavigation()
+    public var requested: SettingsView.Tab?
+}
+
 /// Preference panes (toolbar tabs in the Settings window). Every setting and
 /// its persistence are unchanged; settings other than the module switches
 /// apply on the next Start, so the panes are locked while a session runs.
@@ -22,7 +29,7 @@ public struct SettingsView: View {
         TabView(selection: $tab) {
             pane(general).tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
             pane(mouse).tabItem { Label("Mouse", systemImage: "cursorarrow.motionlines") }.tag(Tab.mouse)
-            pane(Group { keepAwake; battery }).tabItem { Label("Keep Awake", systemImage: "sun.max") }.tag(Tab.keepAwake)
+            pane(keepAwake).tabItem { Label("Keep Awake", systemImage: "sun.max") }.tag(Tab.keepAwake)
             pane(connectivity).tabItem { Label("Connectivity", systemImage: "dot.radiowaves.left.and.right") }.tag(Tab.connectivity)
             pane(network).tabItem { Label("Network", systemImage: "arrow.up.arrow.down") }.tag(Tab.network)
             Form { about }.formStyle(.grouped).scrollContentBackground(.hidden).background(Brand.background)
@@ -32,6 +39,11 @@ public struct SettingsView: View {
         .frame(width: 540)
         .frame(minHeight: 360, idealHeight: 520)
         .onAppear { controller.jiggler.refreshPermission() }
+        .onChange(of: SettingsNavigation.shared.requested, initial: true) { _, requested in
+            guard let requested else { return }
+            tab = requested
+            SettingsNavigation.shared.requested = nil
+        }
     }
 
     /// One scrollable pane, locked during a session (with an explanation).
@@ -55,7 +67,7 @@ public struct SettingsView: View {
 
     @ViewBuilder
     private var general: some View {
-        Section("Session") {
+        Section {
             Picker("Duration", selection: $controller.settings.durationPreset) {
                 ForEach(SessionDurationPreset.allCases) { Text($0.title).tag($0) }
             }
@@ -68,6 +80,12 @@ public struct SettingsView: View {
             if controller.settings.durationPreset == .until {
                 DatePicker("Ends at", selection: minuteBinding(\.untilMinute), displayedComponents: .hourAndMinute)
             }
+            activityRule
+            batteryRule
+        } header: {
+            Text("Session Rules")
+        } footer: {
+            Footnote("Whichever comes first ends the session, and the report says which one it was. " + rulesNote)
         }
         Section {
             Toggle("Daily schedule", isOn: $controller.settings.schedule.enabled)
@@ -97,7 +115,7 @@ public struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Footnote("A check without a response and the next response (once each), Transfer Watch (low activity at most every 30 minutes) timed session completed, and a session that ended by itself. macOS asks for permission when you turn this on.")
+            Footnote("A check without a response and the next response (once each), Transfer Watch (low activity at most every 30 minutes), timed session completed, and a session that ended by itself. macOS asks for permission when you turn this on.")
         }
         Section {
             Toggle("Show connection problems", isOn: $controller.settings.menuBarShowsProblems)
@@ -106,6 +124,40 @@ public struct SettingsView: View {
         } footer: {
             Footnote("While a session runs with Connectivity on, the dot becomes an exclamation mark when the endpoint doesn't respond.")
         }
+    }
+
+    @ViewBuilder
+    private var activityRule: some View {
+        Toggle("End after low network activity", isOn: $controller.settings.endsAfterLowActivity)
+        if controller.settings.endsAfterLowActivity {
+            Picker("Activity", selection: $controller.settings.watchedActivity) {
+                ForEach(WatchedActivity.allCases) { Text($0.title).tag(WatchedActivity?.some($0)) }
+            }
+            TextField("Low below (KB/s)", value: $controller.settings.transferWatchThresholdKB, format: .number)
+            TextField("For (minutes)", value: $controller.settings.autoStopMinutes, format: .number)
+            if let error = controller.settings.transferWatchValidationError { ErrorText(error.message) }
+        }
+    }
+
+    @ViewBuilder
+    private var batteryRule: some View {
+        let hasBattery = controller.power?.percent != nil
+        Toggle("End at low battery", isOn: $controller.settings.batteryProtectionEnabled).disabled(!hasBattery)
+        if hasBattery, controller.settings.batteryProtectionEnabled {
+            TextField("Battery limit (percent)", value: $controller.settings.batteryLimit, format: .number)
+            if let error = controller.settings.batteryValidationError { ErrorText(error.message) }
+        }
+    }
+
+    /// Explains only the rules that are on.
+    private var rulesNote: String {
+        var text: [String] = []
+        if controller.settings.endsAfterLowActivity {
+            text.append("Low activity counts after at least a minute above the rate. It covers the whole Mac, not one app or file, so it doesn't show whether a transfer finished. Sleep, missing measurements, a lost network and an endpoint that doesn't respond start the time again.")
+        }
+        if controller.power?.percent == nil { text.append("macOS reports no battery for this Mac.") }
+        else if controller.settings.batteryProtectionEnabled { text.append("The battery limit applies only without a power adapter. The Mac can then sleep, and the session doesn't start again when power returns.") }
+        return text.joined(separator: " ")
     }
 
     // MARK: Mouse
@@ -147,24 +199,6 @@ public struct SettingsView: View {
             Text("Sleep")
         } footer: {
             Footnote("By default only idle system sleep is prevented and the display may sleep. Closing the lid, choosing Sleep, screen lock and administrator policies still apply.")
-        }
-    }
-
-    @ViewBuilder
-    private var battery: some View {
-        let hasBattery = controller.power?.percent != nil
-        Section {
-            Toggle("End the session when the battery is low", isOn: $controller.settings.batteryProtectionEnabled).disabled(!hasBattery)
-            if hasBattery, controller.settings.batteryProtectionEnabled {
-                TextField("End at (percent)", value: $controller.settings.batteryLimit, format: .number)
-                if let error = controller.settings.batteryValidationError { ErrorText(error.message) }
-            }
-        } header: {
-            Text("Battery")
-        } footer: {
-            Footnote(hasBattery
-                ? "Only while no power adapter is connected. The session ends, so Keep Awake and Mouse Jiggler stop and the Mac can sleep. It doesn't start again by itself when power returns."
-                : "macOS reports no battery for this Mac.")
         }
     }
 
@@ -216,10 +250,6 @@ public struct SettingsView: View {
             if !controller.settings.watchedDirections.isEmpty {
                 TextField("Low below (KB/s)", value: $controller.settings.transferWatchThresholdKB, format: .number)
                 TextField("For (minutes)", value: $controller.settings.transferWatchMinutes, format: .number)
-                Toggle("End the session when activity stays low", isOn: $controller.settings.autoStopEnabled)
-                if controller.settings.autoStopEnabled {
-                    TextField("End after (minutes)", value: $controller.settings.autoStopMinutes, format: .number)
-                }
                 if let error = controller.settings.transferWatchValidationError { ErrorText(error.message) }
                 if !controller.settings.networkMonitorEnabled { ErrorText("Transfer Watch needs Network Monitor, which is off.") }
                 if !controller.settings.notificationsEnabled {
@@ -231,7 +261,7 @@ public struct SettingsView: View {
         } header: {
             Text("Transfer Watch")
         } footer: {
-            Footnote("Tells you when activity stops after at least a minute above this rate, and when it resumes. " + autoStopNote + TransferWatchDisplay.footnote)
+            Footnote("Tells you when activity stops after at least a minute above this rate, and when it resumes. To end the session then, see General › Session Rules. " + TransferWatchDisplay.footnote)
         }
         Section {
             TextField("Test endpoint", text: $controller.settings.transferEndpoint, prompt: Text("https://your-server.example/testfile"))
@@ -246,11 +276,6 @@ public struct SettingsView: View {
         } footer: {
             Footnote("Run manually from Session Report › Diagnostics. Use only an endpoint you are authorized to test. Requests run one at a time and stop at the data budget or duration. Uses the Connectivity timeout.")
         }
-    }
-
-    private var autoStopNote: String {
-        guard controller.settings.autoStopEnabled, !controller.settings.watchedDirections.isEmpty else { return "" }
-        return "The session ends only if every watched direction stays low on average for that time. Sleep, missing measurements, a lost network and an endpoint that doesn't respond start the time again. "
     }
 
     // MARK: About
