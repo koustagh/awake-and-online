@@ -2,6 +2,16 @@
 
 Versions before 1.0.0 were never published. Their source isn't in this repository; the entries are kept because they explain why the app works as it does.
 
+## Unreleased (1.2.0)
+
+### Added
+- **Task**: a session can follow one running app or command. Its exit is an event on the timeline and in the report, and *End when the task exits* is a new Session Rule. Off by default. See [what it can and can't know](docs/MEASUREMENTS.md#tasks).
+- **From the terminal**: `awake-and-online start`, `status`, `stop` and `run -- command`. Without arguments it still opens the app.
+- **Time left** in the menu bar for sessions with an end time, as an option.
+
+### Storage
+- A new optional field `task` in a session, a new reason for its end, new kinds of events, and four new columns at the end of the CSV export. History and settings from 1.1.0 open unchanged. 1.1.0 can read a history written by this version: it shows *Ended automatically* and *Other event*, and drops the new fields when it saves.
+
 ## 1.1.0 (23 December 2026)
 
 Asked for by people who tried 1.0.0: see the [milestone](https://github.com/koustagh/awake-and-online/milestone/1). Everything new is off until you switch it on, except the events and the recovery line in the report.

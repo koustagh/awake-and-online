@@ -59,6 +59,33 @@ If a check fails again in between, the time counts from the next response. A min
 - The battery rule applies only without a power adapter. If an adapter is too weak and the charge falls anyway, macOS still reports adapter power, and the rule doesn't apply.
 - A paused session keeps nothing awake, so the rule is checked when it goes on.
 
+## Tasks
+
+A session can follow **one** process: an app or a command chosen by hand, or the command of `awake-and-online run`.
+
+- **Which process.** A process number alone means little, because macOS reuses it. The app remembers the number *and* the start time, and compares both when the session starts and when the kernel begins to watch.
+- **The exit** comes from the kernel (`DispatchSourceProcess`): there is no polling, no permission is needed, and nothing is ever sent to the process. It means "this process ended", not that its work succeeded.
+- **Exit status.** macOS tells it only to the parent of a process, so it is known only with `run`. For anything else the report says that it isn't known.
+- **Launchers.** A script may end while what it started goes on. If a followed command began its own process group, as everything typed at a shell prompt does, the app also waits for the rest of that group and says so. Work handed to a service, or a program that leaves the group, isn't seen.
+- **Apps** exit when you quit them. An app that stays open after its work never ends the session.
+- **During sleep** nothing runs, so nothing exits. While a session is paused, an exit is noted, and the rule is applied when the session goes on.
+- **After a restart or a crash** nothing is followed until you choose again. The report of the interrupted session says that it isn't known what became of the task.
+
+### What ends a session, and in which order
+
+Each condition is checked when something it depends on happens, and the first one that is met ends the session. After a pause several can be met at once. Then the order is: battery, time, task. The report names the one that ended it. Low activity has to be measured again after a pause.
+
+A session of `run` lasts as long as its command: the duration and the low-activity rule don't apply, the battery limit does.
+
+### `awake-and-online run`
+
+- The command gets its arguments byte for byte, and the folder, environment, terminal, input and output as they are. Its name is stored, nothing else.
+- It starts only after the session has. If there is a session already, or the app doesn't answer, the command doesn't run, and the exit status is 125.
+- Control-C and Control-Z reach the command as usual. SIGTERM to `awake-and-online` is passed on to it.
+- If the command is ended by a signal, `run` ends with the same signal.
+- Stopping the session, quitting the app or a crash of the app doesn't touch the command, and `run` still returns its status.
+- The tool talks to the app over a named Mach port of your login session. There is no network socket. A program that runs as you can use it too, to start, stop or describe a session, but never to make the app run something.
+
 ## VPN and route diagnostics: what can and can't be known
 
 For each check, the app records the local address URLSession used and the interface that owns it (`getifaddrs`). It cross-checks this with the kernel's source-address choice for the destination, and labels the result **tunnel interface**, **non-tunnel interface**, **proxy** or **unknown** (with the reason and interface names).
@@ -78,6 +105,7 @@ For each check, the app records the local address URLSession used and the interf
 | Fast user switching | Like sleep: paused while another user is active. |
 | Locked screen (system awake) | Not detected; the session keeps running. |
 | Timed session | Ends at the wall-clock time shown when it started, including any paused time. |
+| The task exits while the session is paused | It is noted. With the rule on, the session ends when it goes on. |
 | Schedule window starts | If no session is running, a *scheduled* session starts and ignores the duration setting. A running manual session is left alone. |
 | Schedule window ends | A scheduled session stops. A manual session never stops because of the schedule. |
 | A session rule ends the session | Like Stop: nothing is kept awake, and the session doesn't start again by itself, also not in the same schedule window. The next window can start a new one. |

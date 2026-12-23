@@ -60,13 +60,29 @@ They are independent. Nothing runs, and nothing is contacted, until you switch a
 | **Network Monitor** | Reads the byte counters macOS keeps for each network interface | none |
 | **Mouse Jiggler** | Moves the pointer 2 points and back every 30 seconds. Off by default. Never clicks or types, and skips a turn while you use the mouse | none |
 
-**Session Rules** decide when a session ends: after a time, when network activity has stayed low, or at a low battery. The last two are off until you switch them on. The report says which one it was.
+**Session Rules** decide when a session ends: after a time, when an app or command you chose exits, when network activity has stayed low, or at a low battery. All but the time are off until you switch them on. The report says which one it was.
 
 Also: presets, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet, and whether it stays quiet after the endpoint responds again.
+
+## Follow a task
+
+*In development, not in a release yet.*
+
+Choose one running app or command under **Task** in the menu. The session notes on its timeline when that process exits, and can end then, so the Mac may sleep again. From a terminal:
+
+```sh
+awake-and-online run -- make release              # a session for as long as the command runs, with its real exit status
+awake-and-online start --name "overnight work"    # a session with the settings of the app
+awake-and-online status
+awake-and-online stop                             # ends the session, never the command
+```
+
+An exit is only an exit: the app doesn't know whether the work succeeded. Details and limits: [How it measures](docs/MEASUREMENTS.md#tasks).
 
 ## What it can't do
 
 - **Keep a closed MacBook awake.** Closing the lid, choosing Sleep and administrator policies still win.
+- **Tell you whether a task succeeded.** It sees that a process ended. Only `run` also knows the exit status.
 - **Tell you whether one file arrived.** It sees the traffic of the whole Mac, not of an app or a file.
 - **Prove that your internet was down.** It knows only that one address didn't answer. A drop between two checks goes unnoticed.
 - **Prove that a VPN is connected.** The route shown under Diagnostics is a best guess about this app's own request. Real VPN setups haven't been tested systematically.
@@ -142,6 +158,7 @@ macOS ties the Accessibility permission to one exact build. After an update of a
 
 - No account, telemetry, analytics, ads, crash reports or update checks.
 - The only requests are the ones you switch on: Connectivity contacts the address shown in Settings, and a Transfer Test contacts a server you enter. That server sees your IP address, as with any request.
+- The app looks at running processes only when you open the list under Task, and then follows only the one you choose. It keeps that name and the times, never arguments, folders, environment variables or output.
 - Responses are size-limited and discarded. Network Monitor can't see packets or content.
 
 Everything is stored on your Mac:

@@ -17,6 +17,7 @@ Everything so far was tested on one Mac: a MacBook with an M5 and macOS 26.7.
 | macOS 15 | **Open.** Built for it, never run on it, and not yet built on it. With Swift 6.2.4 on macOS 26, all tests pass |
 | Low-activity rule with a real transfer | Passed: a session ended 5 minutes after a real download stopped. **Open** with sleep in between |
 | Battery rule on a real discharge | Passed: the session ended when the charge fell to the limit, and released the assertion |
+| Task sessions with real processes (in development) | Passed on one Mac: exit, a launcher that ends first, `run` with arguments, input, status, Control-C, Control-Z, SIGTERM, stop during the command, the tool killed, the app crashed. **Open:** a real night, sleep in between, macOS 15, Intel |
 | Power adapter events | **Open**, simulated only |
 | Activity that stays low after a recovery | **Open**, simulated only |
 | History of 1.0.0 in 1.1.0 | Passed with a copy of a real history: every session kept |
