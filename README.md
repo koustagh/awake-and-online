@@ -43,7 +43,11 @@ If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/ap
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/jump-to-issue-dark.png"><img src="docs/images/jump-to-issue-light.png" alt="Jump to issue: eight unanswered checks between 3:14 and 3:22 AM and the drop in upload activity" width="820"></picture>
 
-<sub>All pictures show the real app, version 1.1.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
+A transfer that stays quiet after the endpoint is back:
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/recovery-dark.png"><img src="docs/images/recovery-light.png" alt="A report that starts with: Endpoint responded again at 3:22 AM. Upload activity remained low for the following 14 min." width="820"></picture>
+
+<sub>All pictures show the real app, versions 1.0.0 and 1.1.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
 
 ## Four modules
 
