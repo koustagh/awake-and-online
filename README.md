@@ -9,7 +9,7 @@
 
 A free, open-source menu bar app for macOS. It keeps your Mac awake while it works alone, and afterwards shows what happened: when the Mac slept, when an address you chose stopped answering, and when data moved.
 
-[Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · [X](https://x.com/uncouus) · MIT license
+[Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · MIT license
 
 > **Version 1.0.0, the first public release.** It has 258 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). You build it yourself: there is no ready-made download, because I can't notarize one.
 
@@ -170,7 +170,7 @@ I mention it so you can judge the code with that in mind. The tests, the sanitiz
 
 Bug reports from Macs, networks and VPNs I don't have are the most useful thing right now. See [CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](ROADMAP.md) and the [changelog](CHANGELOG.md). Report security problems [privately](SECURITY.md).
 
-I'm Kamil. I post about the project on X: [@uncouus](https://x.com/uncouus).
+I'm Kamil. Write to hello@awakeand.online, or open an issue.
 
 ## License
 
