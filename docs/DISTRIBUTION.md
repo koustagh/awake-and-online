@@ -17,13 +17,41 @@ What follows from that:
 
 File names of such builds end in `-unnotarized`, so they can't be mistaken for anything else.
 
-## Free distribution plan
+## Ways to install
 
-1. **Source code on GitHub, built on the user's Mac**, by hand or with the [Homebrew tap](https://github.com/koustagh/homebrew-tap). Releases contain the source, no app.
-2. **No disk image until it can be notarized.** `scripts/release.sh --adhoc` makes one for testing on your own Macs.
-3. **No Homebrew cask for now.** Homebrew's own collection requires apps to pass Gatekeeper. The tap has a formula that builds from source, so it hands out no app that Apple hasn't checked.
-4. **No automatic updates.** The app makes no connection you didn't ask for. Use *Watch › Custom › Releases* on GitHub to hear about new versions.
-5. **Notarization later, perhaps.** `scripts/release.sh --notarize` is ready for the day there is a certificate. It has not been run yet.
+| | From source | Prebuilt Homebrew package ("bottle") | Notarized disk image or cask |
+|---|---|---|---|
+| State | **Public** | Prepared, not published | Scripts exist, never run with a certificate |
+| Needs | Xcode 27 or its Command Line Tools, macOS 26.6 | Homebrew, macOS 26 | Nothing, or Homebrew |
+| Time on the test Mac | 22 seconds | 2 seconds | - |
+| Who made the binary | You | The maintainer | The maintainer, checked by Apple |
+| What protects you | You can read what you build | HTTPS and a SHA-256 in the formula. **Apple hasn't checked it, and Gatekeeper doesn't either** (below) | Gatekeeper and notarization |
+| Accessibility permission | New after every build, also of the same version | New after every version, kept when you reinstall the same one | Kept |
+| Cost | None | None | $99 a year |
+
+Both Homebrew ways use the same formula and the same command. With a package, Homebrew takes it where it fits and builds from source where it doesn't. `brew install --build-from-source koustagh/tap/awake-and-online` always builds.
+
+**Gatekeeper and the prebuilt package.** Gatekeeper checks files that carry a quarantine mark. Homebrew marks casks but not formula packages, so nobody removes a mark here, but nobody checks the app either. `syspolicy_check distribution` says what Gatekeeper would find: signed ad hoc, no notarization ticket. That is why the package isn't published without a clear note, and why building from source stays.
+
+**No disk image and no cask** until they can be notarized. `scripts/release.sh --adhoc` makes an image for testing on your own Macs. Homebrew's own collection requires apps to pass Gatekeeper.
+
+**No automatic updates.** The app makes no connection you didn't ask for. Use *Watch › Custom › Releases* on GitHub to hear about new versions.
+
+### Tried on 23 December 2026
+
+One Mac (M5, macOS 26.7.3, Homebrew 7), with a copy of the formula under another name and bundle ID.
+
+| Check | Result |
+|---|---|
+| Upgrade from 1.0.0 built from source to a prebuilt 1.1.0, over HTTP | Works |
+| The same with Xcode and the Command Line Tools reported as missing | Works, nothing is compiled. Simulated: the tools were still on the Mac |
+| Signature after the installation | Valid, and identical to the one that was built |
+| Quarantine mark on download and app | None |
+| Start, `brew test`, removal | Work. Settings and history stay |
+| Source build although a package exists | Works |
+| No package and no tools | Homebrew stops and says how to install the tools |
+
+**Not verified:** a Mac that never had developer tools (Homebrew then installs its own Git first), Gatekeeper (it was switched off on the test Mac), macOS 26.0 to 26.6, macOS 15 (a package built on macOS 26 isn't used there), and the Accessibility permission itself. What the table says about it follows from the signature: macOS ties the permission to the exact build.
 
 ## Making a release
 
@@ -33,6 +61,15 @@ File names of such builds end in `-unnotarized`, so they can't be mistaken for a
 4. Tag the commit from the `.dmg.txt` file (`git tag -a v1.0.0 COMMIT`), push the tag, and create a release from it. Attach the image only if it's notarized.
 5. For a notarized image: download it in a browser, compare the checksum and open it on a Mac with Gatekeeper on.
 6. Update the [Homebrew tap](https://github.com/koustagh/homebrew-tap): in `Formula/awake-and-online.rb`, set the new tag in `url` and the SHA-256 of that archive (`curl -sL URL | shasum -a 256`). Install it from a local copy of the tap, run `brew test`, then push.
+7. Only if a prebuilt package is offered, after step 6 and before the push. Quit the app first, because this replaces the installed copy:
+
+   ```sh
+   brew uninstall awake-and-online
+   brew install --build-bottle koustagh/tap/awake-and-online
+   brew bottle --json --no-rebuild --root-url=https://github.com/koustagh/awake-and-online/releases/download/vX.Y.Z koustagh/tap/awake-and-online
+   ```
+
+   Attach the `.bottle.tar.gz` file to the release, with **one** dash before the version instead of two. Then `brew bottle --merge --write --no-commit *.bottle.json` adds it to the formula. Uninstall, install again (the output says *Pouring*), run `brew test`, and push the tap. Build it with Swift 6.4: Swift 6.2 gives the controls another look.
 
 Never replace a published file or move a published tag: the formula's checksum would no longer match. Make a new version instead.
 

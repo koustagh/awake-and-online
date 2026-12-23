@@ -16,7 +16,7 @@ Asked for by people who tried 1.0.0: see the [milestone](https://github.com/kous
 A session that ended by itself never starts again on its own.
 
 ### Changed
-- The build also works with Swift 6.2, as far as tested: see [Requirements](README.md#requirements). `scripts/build-app.sh` and `scripts/test.sh` find the right SDK when only the Command Line Tools are installed.
+- The build and the tests also work with Swift 6.2.4, tried on macOS 26 only: see [Requirements](README.md#requirements). `scripts/build-app.sh` and `scripts/test.sh` find the right SDK when only the Command Line Tools are installed.
 - The notification settings mention sessions that end by themselves.
 
 ### Storage

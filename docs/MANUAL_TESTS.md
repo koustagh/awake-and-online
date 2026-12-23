@@ -14,12 +14,15 @@ Everything so far was tested on one Mac: a MacBook with an M5 and macOS 26.7.
 | Pointer movement with permission | Seen with 0.4.2. The code that moves the pointer hasn't changed since |
 | Wi-Fi off and on | **Open**, automated tests only |
 | VPN: full tunnel, split tunnel, per app, proxy | **Open**, simulated interfaces only |
-| macOS 15 | **Open.** Built for it, never run on it, and not yet built on it |
+| macOS 15 | **Open.** Built for it, never run on it, and not yet built on it. With Swift 6.2.4 on macOS 26, all tests pass |
 | Low-activity rule with a real transfer | **Open**, simulated traffic only |
 | Battery rule and power events on a real discharge | **Open**, simulated charges. Reading the real battery works |
 | A Mac without a battery | **Open**, simulated only |
 | Display of a locked Mac with *Also keep the display awake* | **Open** |
 | Building and installing on another Mac | **Open** |
+| Prebuilt Homebrew package | Install, upgrade from a source build, start and removal passed in a separate tap, with the developer tools reported as missing. **Open:** a Mac that really has none |
+| Gatekeeper | **Open.** It was switched off on the test Mac, so a start there proves nothing |
+| Accessibility permission after an upgrade | **Open** for this version |
 | VoiceOver, Increase Contrast, Reduce Motion | **Open** for the 1.0.0 design |
 | Battery use | **Open**, measured on AC power only |
 
@@ -28,6 +31,8 @@ If you can close one of these, please say so in an issue, with your Mac and macO
 ## Before a release
 
 `scripts/build-app.sh --test` installs a separate copy in `~/Applications`, with its own settings, history and permission.
+
+Gatekeeper must be on: `spctl --status` says `assessments enabled`. If not, choose *App Store & Known Developers* in System Settings › Privacy & Security.
 
 1. **First launch.** The Welcome window appears once. The menu bar icon is a ring.
 2. **Keep Awake.** Start a session. `pmset -g assertions | grep "Awake & Online"` shows `PreventUserIdleSystemSleep`. After Stop it shows nothing.
@@ -39,7 +44,7 @@ If you can close one of these, please say so in an issue, with your Mac and macO
 8. **Low-activity rule.** Settings › General: end after low network activity, *Download*, 5 minutes. Start, download something large for two minutes, then let it finish. The menu counts down, the session ends about five minutes later, and the report says why. Do it again and put the Mac to sleep for a minute during the countdown: the time starts again.
 9. **Battery rule.** Set the limit two percent below the current charge, unplug, start. The report shows the adapter being disconnected if you unplug during the session. At the limit the session ends, `pmset -g assertions` no longer shows the app, and plugging in doesn't start it again.
 10. **Recovery.** Watch upload activity, one minute. Upload, switch Wi-Fi off until a check fails, cancel the upload, switch Wi-Fi on. The report says that the endpoint responded again and activity remained low.
-11. **Mouse Jiggler.** Without permission the menu explains it. With permission, leave the mouse alone for two intervals: the pointer moves and returns, and Diagnostics counts two moves.
+11. **Mouse Jiggler.** Without permission the menu explains it. With permission, leave the mouse alone for two intervals: the pointer moves and returns, and Diagnostics counts two moves. Run `scripts/build-app.sh --test` again and start the new copy: Settings › Mouse says that the permission is missing. After removing the app from the list with **−** and adding it again, the pointer moves.
 12. **Timeline.** Point, click, drag, pinch, ← →, Escape and play. Times match your clock.
 13. **History.** Search, rename, compare, export as CSV.
 14. **Copy Summary and Copy Full Report.** Both contain no IP address and no custom endpoint.

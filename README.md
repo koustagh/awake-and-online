@@ -81,7 +81,17 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 | To build it | Swift 6.4 is what it is developed with: Xcode 27 or just its Command Line Tools, on macOS 26.6 or later. Full Xcode isn't needed. Older versions: see below |
 | With Homebrew | The same as to build it, because the formula builds the app on your Mac |
 
-Swift 6.2.4 has built and started the app on macOS 26, but nobody has tried Apple's own tools for macOS 15 (Xcode 26.3). If you can, [please say how it went](https://github.com/koustagh/awake-and-online/issues/2).
+What has really been tried, all on one Mac (M5, macOS 26.7):
+
+| | Status |
+|---|---|
+| Build, all tests and start with Swift 6.4 | **Verified** |
+| Build, all tests and start with Swift 6.2.4 from swift.org | **Verified.** On macOS 26 the controls then have the newer system look |
+| Build with Apple's tools for macOS 15 (Xcode 26.3) | Expected to work, not tried |
+| Running on macOS 15 | Expected to work, not tried |
+| Another Mac, or a Mac without a battery | Expected to work, not tried |
+
+If you can try one of these, [please say how it went](https://github.com/koustagh/awake-and-online/issues/2).
 
 ## Install
 
@@ -100,7 +110,7 @@ Homebrew downloads the source of the release, checks it and builds the app on yo
 | Update | Quit the app, then `brew update && brew upgrade awake-and-online` |
 | Uninstall | Quit the app, then `brew uninstall awake-and-online`, and delete the link in Applications if you made one. Settings and history stay: see [Privacy](#privacy) |
 
-There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. A prebuilt Homebrew package that needs no developer tools is [prepared, but not published](https://github.com/koustagh/awake-and-online/issues/3). More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ### Build from source
 
@@ -183,7 +193,7 @@ The tests use fakes for the network, the clock, the pointer, the battery and the
 
 **The session ended earlier than I expected.** The last line under *What happened* names the reason. Low activity and low battery are set in Settings › General › Session Rules.
 
-**The build fails.** Check `swift --version`. 6.4 is known to work. For an older one, please open an issue with the first error.
+**The build fails.** Check `swift --version`. 6.4 and 6.2.4 are known to work. For another one, please open an issue with the first error.
 
 ## Made with AI assistance
 
