@@ -121,7 +121,8 @@ public final class SystemProcesses: ProcessObserving {
     private nonisolated static func entry(_ info: kinfo_proc) -> Entry {
         let start = info.kp_proc.p_un.__p_starttime, pid = info.kp_proc.p_pid
         var buffer = [UInt8](repeating: 0, count: 64)
-        var name = String(decoding: buffer.prefix(Int(max(0, proc_name(pid, &buffer, 64)))), as: UTF8.self)
+        let length = proc_name(pid, &buffer, 64)
+        var name = String(decoding: buffer.prefix(Int(max(0, length))), as: UTF8.self)
         if name.isEmpty { name = withUnsafeBytes(of: info.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) } }
         return Entry(identity: ProcessIdentity(pid: pid, startSeconds: Int(start.tv_sec), startMicroseconds: start.tv_usec), name: name,
                      parent: info.kp_eproc.e_ppid, group: info.kp_eproc.e_pgid, uid: info.kp_eproc.e_ucred.cr_uid,

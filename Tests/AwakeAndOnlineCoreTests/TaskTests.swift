@@ -306,7 +306,7 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     }
 
     @Test func theKernelReportsAnExitOnce() async throws {
-        let processes = SystemProcesses(), p = try spawn("sleep 0.3"), id = try #require(SystemProcesses.identity(of: p.processIdentifier))
+        let processes = SystemProcesses(), p = try spawn("exec sleep 30"), id = try #require(SystemProcesses.identity(of: p.processIdentifier))
         #expect(processes.isRunning(id) && abs(id.startedAt.timeIntervalSinceNow) < 5)
         var other = id
         other.startMicroseconds += 1
@@ -316,6 +316,7 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         processes.watch(other) { wrong += 1 }                        // the number belongs to another process
         await until { wrong == 1 }
         #expect(exits == 0)
+        p.terminate()                                                // a process of this test
         await until { exits == 1 }
         #expect(!processes.isRunning(id))
         processes.watch(id) { exits += 1 }                           // it is long gone
@@ -346,6 +347,13 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(throws: SupervisedCommand.Failure.self) { try launch(["/nowhere/missing"]) }
     }
 
+    @Test func readsTheNameOfAProcess() throws {
+        let pid = try launch(["/bin/sleep", "5"])
+        defer { SupervisedCommand.discard(pid) }
+        #expect(SystemProcesses.table(KERN_PROC_PID, pid).map(\.name) == ["sleep"])
+        #expect(SystemProcesses.table(KERN_PROC_PID, 1).map(\.name) == ["launchd"])
+    }
+
     @Test func listsCommandsButNotWaitingShells() {
         func entry(_ pid: Int32, _ name: String, parent: Int32, terminal: Bool = true, uid: uid_t = 501, start: Int = 0) -> SystemProcesses.Entry {
             .init(identity: ProcessIdentity(pid: pid, startSeconds: start, startMicroseconds: 0), name: name, parent: parent, group: pid, uid: uid, hasTerminal: terminal, isZombie: false)
@@ -356,6 +364,6 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let list = SystemProcesses.commands(Dictionary(uniqueKeysWithValues: table.map { ($0.identity.pid, $0) }), apps: [10: "Terminal"], uid: 501, own: 99)
         #expect(list.map(\.name) == ["bash", "ffmpeg", "sleep"] && list.allSatisfy { $0.context == "Terminal" })
         let all = SystemProcesses().candidates()
-        #expect(all.allSatisfy { $0.process.pid != getpid() && !$0.name.isEmpty })
+        #expect(all.allSatisfy { $0.process.pid != getpid() && !$0.name.isEmpty && !$0.name.contains("\0") })
     }
 }
