@@ -1,0 +1,75 @@
+# Builds, tests and starts the app on the systems the author has no Mac for.
+# Only by hand: gh workflow run compatibility.yml. No secrets, nothing is uploaded or published.
+#
+# These are virtual machines. A pass says that the app builds, passes its tests and starts there.
+# It says nothing about sleep, the lid, a battery, Accessibility, Gatekeeper or how the windows look:
+# those need a real Mac (docs/MANUAL_TESTS.md).
+name: Compatibility Matrix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compatibility
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }} # standard images only: free for public repositories
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # one failure must not hide the other results
+      matrix:
+        # Xcode: the newest one that Apple supports on that system and the image contains.
+        # Xcode 27 needs macOS 26.6 on Apple silicon; app.yml covers it.
+        include:
+          - { name: "macOS 15, Apple silicon", runner: macos-15, arch: arm64, xcode: "26.3" }
+          - { name: "macOS 15, Intel", runner: macos-15-intel, arch: x86_64, xcode: "26.3" }
+          - { name: "macOS 26, Apple silicon", runner: macos-26, arch: arm64, xcode: "26.6" }
+          - { name: "macOS 26, Intel", runner: macos-26-intel, arch: x86_64, xcode: "26.6" }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: System and tools
+        run: |
+          sw_vers
+          echo "Processor: $(uname -m), $(sysctl -n machdep.cpu.brand_string)"
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          swift --version
+          test "$(uname -m)" = "$ARCH"
+
+      - name: Release build
+        id: build
+        run: scripts/build-app.sh
+
+      - name: Executable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          APP=build/AwakeAndOnline.app; BINARY=$APP/Contents/MacOS/AwakeAndOnline
+          file "$BINARY"
+          vtool -show-build "$BINARY"
+          codesign --verify --strict --verbose=1 "$APP"
+          test "$(lipo -archs "$BINARY")" = "$ARCH"
+          test "$(vtool -show-build "$BINARY" | awk '/minos/ { print $2; exit }')" = 15.0
+
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: scripts/test.sh
+
+      # Starts the app twice with its own bundle ID and home folder, without network checks:
+      # it holds a sleep assertion, is killed, and recovers the session at the next start.
+      - name: Start and crash recovery
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          LAUNCH_WAIT: 15
+        run: scripts/test-recovery.sh
