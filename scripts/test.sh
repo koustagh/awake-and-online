@@ -3,6 +3,11 @@
 # swift-testing macro plugin lives in a subfolder that must be passed explicitly.
 set -e
 cd "$(dirname "$0")/.."
+# Without Xcode, the macOS 26 SDK: see build-app.sh.
+CLT=/Library/Developer/CommandLineTools
+if [ -z "${SDKROOT:-}" ] && [ "$(xcode-select -p)" = "$CLT" ] && [ -d "$CLT/SDKs/MacOSX26.sdk" ]; then
+    export SDKROOT="$CLT/SDKs/MacOSX26.sdk"
+fi
 PLUGIN=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 if [ -d "$PLUGIN" ] && ! xcodebuild -version >/dev/null 2>&1; then
     exec swift test -Xswiftc -plugin-path -Xswiftc "$PLUGIN" "$@"
