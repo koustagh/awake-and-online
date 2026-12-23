@@ -150,6 +150,10 @@ public extension TimelineEvent {
         case .uploadStillLow, .downloadStillLow:
             (kind == .uploadStillLow ? "Upload" : "Download") + " activity still low" + (detail.map { " \($0) after the endpoint responded" } ?? "")
         case .batteryStopped: "Session ended at low battery"
+        case .taskFollowed: "Following \(detail ?? "a task")"
+        case .taskUnfollowed: "No longer following \(detail ?? "the task")"
+        case .taskExited: "\(detail ?? "Task") exited"
+        case .taskOthersEnded: "Everything \(detail ?? "the task") had started has ended"
         case .powerConnected: "Power adapter connected"
         case .powerDisconnected: "Power adapter disconnected"
         case .batteryLow: "Battery low" + (detail.map { " (\($0))" } ?? "")
@@ -174,6 +178,9 @@ public extension TimelineEvent {
         case .clockChanged: "clock.arrow.2.circlepath"
         case .extended: "plus.circle"
         case .autoStopped: "stop.circle"
+        case .taskFollowed: "scope"
+        case .taskUnfollowed: "minus.circle"
+        case .taskExited, .taskOthersEnded: "flag.checkered"
         case .batteryStopped, .batteryLow: "battery.25percent"
         case .powerConnected: "powerplug"
         case .powerDisconnected: "battery.75percent"

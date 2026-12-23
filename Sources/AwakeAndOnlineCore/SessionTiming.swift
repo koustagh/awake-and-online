@@ -60,6 +60,8 @@ public enum SessionEndReason: String, Codable, Sendable {
 public struct AutomaticEnd: Codable, Equatable, Sendable {
     public enum Kind: String, Sendable {
         case lowActivity, lowBattery
+        /// Since 1.2.0. The followed app or command exited.
+        case taskExited
         /// Of a newer version.
         case other
     }
@@ -72,6 +74,8 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
     /// For a low battery: the charge at the end and the limit in Settings.
     public var percent: Int?
     public var limit: Int?
+    /// Name of the task that exited.
+    public var task: String?
 
     public static func lowActivity(_ directions: [TransferDirection], thresholdKB: Int, minutes: Int) -> Self {
         Self(kind: .lowActivity, directions: directions, thresholdKB: thresholdKB, minutes: minutes)
@@ -83,11 +87,17 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         return end
     }
 
+    public static func taskExited(_ name: String) -> Self {
+        var end = Self(kind: .taskExited)
+        end.task = name
+        return end
+    }
+
     init(kind: Kind, directions: [TransferDirection]? = nil, thresholdKB: Int? = nil, minutes: Int? = nil) {
         (self.kind, self.directions, self.thresholdKB, self.minutes) = (kind, directions, thresholdKB, minutes)
     }
 
-    private enum Key: String, CodingKey { case kind, directions, thresholdKB, minutes, percent, limit }
+    private enum Key: String, CodingKey { case kind, directions, thresholdKB, minutes, percent, limit, task }
 
     /// Never fails, for the same reason.
     public init(from decoder: Decoder) throws {
@@ -98,6 +108,7 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         minutes = try? c?.decodeIfPresent(Int.self, forKey: .minutes)
         percent = try? c?.decodeIfPresent(Int.self, forKey: .percent)
         limit = try? c?.decodeIfPresent(Int.self, forKey: .limit)
+        task = try? c?.decodeIfPresent(String.self, forKey: .task)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -108,6 +119,7 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         try c.encodeIfPresent(minutes, forKey: .minutes)
         try c.encodeIfPresent(percent, forKey: .percent)
         try c.encodeIfPresent(limit, forKey: .limit)
+        try c.encodeIfPresent(task, forKey: .task)
     }
 
     /// For lists: "Ended after low activity".
@@ -115,6 +127,7 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         switch kind {
         case .lowActivity: "Ended after low activity"
         case .lowBattery: "Ended at low battery"
+        case .taskExited: "Ended when \(task ?? "the task") exited"
         case .other: "Ended automatically"
         }
     }
@@ -126,6 +139,7 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
             "\(activity.prefix(1).uppercased() + activity.dropFirst()) of this Mac stayed below \(thresholdKB ?? 0) KB/s on average for \(ConnectivityDisplay.duration(Double(minutes ?? 0) * 60)). It doesn't show whether a transfer finished."
         case .lowBattery:
             "The battery was at \(percent ?? 0)% without a power adapter, and the session rules end a session at \(limit ?? 0)%. The app no longer keeps the Mac awake, and the session doesn't start again by itself."
+        case .taskExited: "The app no longer keeps the Mac awake. " + TaskDisplay.caveat
         case .other: "A newer version of the app recorded the reason."
         }
     }
@@ -225,15 +239,19 @@ public enum SessionEnd {
     }
 }
 
-/// The conditions that end a session, in one place: the time, low activity, a low battery.
+/// The conditions that end a session, in one place: the time, the exit of a task, low activity,
+/// a low battery.
 /// Whichever is met first ends it. The time has its own line in the menu.
 public enum SessionRules {
-    /// "after 15 min of low activity, or at 20% battery"; nil when only the time counts.
-    public static func summary(_ settings: AppSettings) -> String? {
-        let activity = settings.isAutoStopActive ? "after \(ConnectivityDisplay.duration(Double(settings.autoStopMinutes) * 60)) of low \(direction(settings))activity" : nil
+    /// "when ffmpeg exits, after 15 min of low activity, or at 20% battery"; nil when only the time counts.
+    /// A session of `awake-and-online run` lasts as long as its command: only the battery can end it earlier.
+    public static func summary(_ settings: AppSettings, task: SessionTask? = nil) -> String? {
+        let exit = task.flatMap { settings.endsWhenTaskExits && !$0.isSupervised ? "when \($0.name) exits" : nil }
+        let activity = settings.isAutoStopActive && task?.isSupervised != true ? "after \(ConnectivityDisplay.duration(Double(settings.autoStopMinutes) * 60)) of low \(direction(settings))activity" : nil
         let battery = settings.batteryProtectionEnabled ? "at \(settings.batteryLimit)% battery" : nil
-        let parts = [activity, battery].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: ", or ")
+        let parts = [exit, activity, battery].compactMap(\.self)
+        guard let last = parts.last else { return nil }
+        return parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + ", or " + last
     }
 
     /// What is close to happening; nil while nothing is. `countdown` is the time Auto-Stop has left.

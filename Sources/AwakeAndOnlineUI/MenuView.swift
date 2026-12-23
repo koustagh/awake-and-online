@@ -17,6 +17,7 @@ public struct MenuView: View {
     @State private var showsModules: Bool
     @State private var contentHeight: CGFloat = 0
     private let maximumHeight: CGFloat?
+    private let reviewTasks: [SessionTask]?
 
     /// Everything that changes by itself during a session.
     private struct Live: Equatable {
@@ -53,9 +54,10 @@ public struct MenuView: View {
         return WatchLine(text: "Watch: " + TransferWatchDisplay.status(watch, direction).lowercasedFirst, isLow: isLow)
     }
 
-    /// `showsModules` and `maximumHeight` are for the review tool.
-    public init(controller: SessionController, showsModules: Bool = false, maximumHeight: CGFloat? = nil) {
+    /// `showsModules`, `showsTasks` and `maximumHeight` are for the review tool.
+    public init(controller: SessionController, showsModules: Bool = false, showsTasks: Bool = false, maximumHeight: CGFloat? = nil) {
         self.controller = controller
+        reviewTasks = showsTasks ? controller.taskCandidates() : nil
         self.maximumHeight = maximumHeight
         _showsModules = State(initialValue: showsModules)
         _direction = State(initialValue: controller.settings.watchedDirections == [.download] ? .download : .upload)
@@ -160,6 +162,7 @@ public struct MenuView: View {
                     .padding(.horizontal, 10).frame(height: 28)
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Brand.surface2.opacity(0.65)))
             }
+            TaskRow(controller: controller, candidates: reviewTasks)
             HStack {
                 caption("Duration")
                 Spacer()
@@ -169,7 +172,7 @@ public struct MenuView: View {
             durations
             if controller.settings.durationPreset == .custom { customDuration }
             if controller.settings.durationPreset == .until { untilTime }
-            if let rules = SessionRules.summary(controller.settings) {
+            if let rules = SessionRules.summary(controller.settings, task: controller.task) {
                 Button { openRules() } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Brand.Space.xs) {
                         Text("Also ends " + rules).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -369,7 +372,8 @@ public struct MenuView: View {
                     }
                 }
             }
-            if let rules = SessionRules.summary(controller.settings) {
+            TaskRow(controller: controller, candidates: nil)
+            if let rules = SessionRules.summary(controller.settings, task: controller.task) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Also ends " + rules).foregroundStyle(Brand.text2)
                     if let progress = live.rules { Text(progress).monospacedDigit().foregroundStyle(Brand.text) }
@@ -396,6 +400,7 @@ public struct MenuView: View {
             return "\(StatFormat.countdown(endsAt.timeIntervalSince(date))) left  ·  Ends at \(SessionEnd.text(endsAt, from: date, calendar: controller.calendar))"
         }
         if let end = controller.scheduledEnd { return "Scheduled  ·  Ends at \(SessionEnd.text(end, from: date, calendar: controller.calendar))" }
+        if let task = controller.task, task.isSupervised { return "Runs until \(task.name) exits" }
         return "Runs until you stop it"
     }
 

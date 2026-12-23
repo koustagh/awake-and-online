@@ -210,7 +210,7 @@ private func report(_ s: SessionSummary, running: Bool = false) -> SessionReport
         s.preset = "from a newer version"
         #expect(s.title == "Session")
         s.name = "=HYPERLINK(1)"
-        #expect(HistoryCSV.export([s]).contains("'=HYPERLINK(1)") && HistoryCSV.header.hasSuffix(",name"))
+        #expect(HistoryCSV.export([s]).contains("'=HYPERLINK(1)") && HistoryCSV.header.hasSuffix(",name,task,task_exited,task_exit_status,task_signal"))
     }
 
     @MainActor @Test func namesReachHistoryAndCanBeChanged() throws {

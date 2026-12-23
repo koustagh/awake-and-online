@@ -69,6 +69,8 @@ public final class SessionController {
             if settings != oldValue { lastError = nil }  // may be fixed; re-reported below if not
             if settings.notificationsEnabled && !oldValue.notificationsEnabled { notifier?.requestAuthorization() }
             applyComponents()
+            updateMinutesLeft()
+            if settings.endsWhenTaskExits { endIfTaskIsDone() }
             if settings.schedule != oldValue.schedule { evaluateSchedule() }
         }
     }
@@ -120,6 +122,21 @@ public final class SessionController {
     @ObservationIgnored private var alerts = ConnectivityAlerts()
     @ObservationIgnored private var modulesUsed: Set<String> = []
     @ObservationIgnored private var automaticEnd: AutomaticEnd?
+    /// The app or command that the running session follows, or that the next one will. Never stored:
+    /// after a restart nothing is followed until the user chooses again.
+    public private(set) var task: SessionTask?
+    public private(set) var taskLog: TaskLog?
+    @ObservationIgnored let processes: any ProcessObserving
+    /// Processes that the followed one left behind in its group.
+    @ObservationIgnored private var othersWatched: Set<ProcessIdentity> = []
+    /// The task and what it left behind have ended.
+    @ObservationIgnored private var taskIsDone = false
+    /// How long the end waits for the exit status from `awake-and-online run`.
+    @ObservationIgnored var exitStatusGrace: TimeInterval = 2
+    @ObservationIgnored private var graceTask: Task<Void, Never>?
+    /// Whole minutes a timed session has left, for the menu bar; nil while that isn't shown there.
+    /// Follows the heartbeat, so it needs no timer of its own.
+    public private(set) var minutesLeft: Int?
     /// Battery and power adapter as macOS last reported them; nil when it doesn't say.
     public private(set) var power: PowerStatus?
     @ObservationIgnored private var powerRecorder = PowerRecorder()
@@ -135,12 +152,14 @@ public final class SessionController {
                 counters: any InterfaceCounterReading = SystemInterfaceCounters(),
                 transferProber: (any HTTPProbing)? = nil,
                 history: HistoryStore? = nil, checkpoints: CheckpointStore? = nil, notifier: (any Notifying)? = nil,
+                processes: (any ProcessObserving)? = nil,
                 now: @escaping @MainActor () -> Date = { Date() },
                 uptime: (@MainActor () -> TimeInterval)? = nil) {
         self.prober = prober
         self.historyStore = history
         self.checkpoints = checkpoints
         self.notifier = notifier
+        self.processes = processes ?? SystemProcesses()
         self.history = history?.load() ?? []
         self.counters = counters
         self.transferProber = transferProber ?? prober
@@ -161,10 +180,18 @@ public final class SessionController {
     }
 
     /// Starts a session. A manual start uses the selected duration; a scheduled
-    /// one ends with its schedule window instead.
+    /// one ends with its schedule window instead. `name` replaces the name in the settings for this
+    /// session, and `command` is what `awake-and-online run` starts: the session lasts as long as it does.
     @discardableResult
-    public func start(origin: SessionOrigin = .manual) -> Bool {
+    public func start(origin: SessionOrigin = .manual, name: String? = nil, command: SessionTask? = nil) -> Bool {
         guard state == .stopped else { return true }
+        if let chosen = command ?? task, !processes.isRunning(chosen.process) {
+            task = nil
+            if origin == .manual {
+                lastError = "\(chosen.name) has already exited. Choose another task, or start without one."
+                return false
+            }
+        }
         if let error = settings.validationError {
             lastError = error.message
             return false
@@ -188,12 +215,15 @@ public final class SessionController {
         alerts = ConnectivityAlerts()
         lowNotices = [:]
         recoveryNotices = [:]
-        sessionName = SessionName.clean(settings.sessionName)
+        sessionName = SessionName.clean(name ?? settings.sessionName)
+        if let command { task = command }
+        taskLog = nil
+        taskIsDone = false
         sessionPreset = settings.preset
         modulesUsed = []
         automaticEnd = nil
         lastAnswer = nil
-        endsAt = origin == .manual ? settings.sessionEnd(from: date, calendar: calendar) : nil
+        endsAt = origin == .manual && command == nil ? settings.sessionEnd(from: date, calendar: calendar) : nil
         state = suspendReasons.isEmpty ? .running : .suspended
         if state == .suspended { statistics.paused.begin(at: date) }
         recorder = TimelineRecorder(at: moment(), state: timelineState, hasNetwork: lastPath?.hasNetwork)
@@ -203,6 +233,7 @@ public final class SessionController {
         transferWatch = TransferWatch(settings)
         applyComponents()
         scheduleExpiry()
+        followTask()
         saveCheckpoint()
         return true
     }
@@ -221,6 +252,10 @@ public final class SessionController {
         endsAt = nil
         expiryTask?.cancel()
         expiryTask = nil
+        updateMinutesLeft()
+        graceTask?.cancel()
+        processes.stopWatching()
+        othersWatched = []
         applyComponents()
         statistics.paused.end(at: date)
         statistics.displayOff.end(at: date)
@@ -228,6 +263,7 @@ public final class SessionController {
         statistics.timeline.finish(at: moment())
         recorder?.finish(at: moment())
         saveSummary(reason: reason, at: date)
+        task = nil
         if reason == .timerExpired, let summary = lastSummary {
             notify("\(summary.title) completed", SessionReport.headline(summary).text)
         } else if let automatic, let summary = lastSummary {
@@ -304,6 +340,7 @@ public final class SessionController {
     private func scheduleExpiry() {
         expiryTask?.cancel()
         expiryTask = nil
+        updateMinutesLeft()
         guard let endsAt else { return }
         let delay = max(0, endsAt.timeIntervalSince(now()))
         expiryTask = Task { [weak self] in
@@ -319,6 +356,123 @@ public final class SessionController {
         guard state != .stopped, let endsAt else { return }
         if now() >= endsAt { stop(reason: .timerExpired) } else { scheduleExpiry() }
     }
+
+    private func updateMinutesLeft() {
+        let left = settings.menuBarShowsTime && state != .stopped ? endsAt.map { max(0, Int(($0.timeIntervalSince(now()) / 60).rounded(.up))) } : nil
+        if left != minutesLeft { minutesLeft = left }
+    }
+
+    // MARK: - Task
+
+    /// What can be followed right now. Reads the process table once.
+    public func taskCandidates() -> [SessionTask] { processes.candidates() }
+
+    /// Chooses the app or command to follow, for the running session or the next one; nil follows none.
+    /// Only that process is looked at, and nothing is ever sent to it.
+    @discardableResult
+    public func follow(_ new: SessionTask?) -> Bool {
+        guard new != task else { return true }
+        if let new, !processes.isRunning(new.process) {
+            lastError = "\(new.name) has already exited."
+            return false
+        }
+        lastError = nil
+        if state != .stopped, let old = task {
+            processes.stopWatching()
+            graceTask?.cancel()
+            othersWatched = []
+            if taskLog?.isOver == false {
+                taskLog?.unfollowedAt = now()
+                recorder?.event(.taskUnfollowed, detail: old.name, at: moment())
+            }
+        }
+        task = new
+        taskIsDone = false
+        if state != .stopped {
+            if new != nil { followTask() }
+            saveCheckpoint()
+        }
+        return true
+    }
+
+    private func followTask() {
+        guard let task else { return }
+        taskLog = TaskLog(name: task.name, followedAt: now())
+        recorder?.event(.taskFollowed, detail: task.name, at: moment())
+        processes.watch(task.process) { [weak self] in self?.processExited(task.process) }
+    }
+
+    private func processExited(_ process: ProcessIdentity) {
+        guard state != .stopped, let task, taskLog != nil, !taskIsDone else { return }
+        if process == task.process {
+            guard taskLog?.exitedAt == nil else { return }
+            taskLog?.exitedAt = now()
+            recorder?.event(.taskExited, detail: task.name, at: moment())
+            if task.isSupervised { return waitForExitStatus() }
+        } else {
+            othersWatched.remove(process)
+        }
+        // A launcher may exit while what it started goes on. Those processes stay in its group.
+        let left = task.leadsGroup ? processes.group(of: task.process.pid).filter { $0 != task.process } : []
+        if process == task.process { taskLog?.othersLeft = left.count }
+        for other in left where othersWatched.insert(other).inserted {
+            processes.watch(other) { [weak self] in self?.processExited(other) }
+        }
+        if left.isEmpty, othersWatched.isEmpty {
+            if process != task.process {
+                taskLog?.othersEndedAt = now()
+                recorder?.event(.taskOthersEnded, detail: task.name, at: moment())
+            }
+            taskEnded()
+        } else {
+            saveCheckpoint()
+        }
+    }
+
+    /// The command line tool sees the same exit and knows the status. If it doesn't tell in time
+    /// (it was killed, for example), the status stays unknown.
+    private func waitForExitStatus() {
+        graceTask?.cancel()
+        graceTask = Task { [weak self, exitStatusGrace] in
+            try? await Task.sleep(for: .seconds(exitStatusGrace))
+            guard !Task.isCancelled else { return }
+            self?.taskEnded()
+        }
+    }
+
+    /// The exit status of a supervised command. False when that session is over: nothing is added then.
+    func commandFinished(session: UUID, status: Int?, signal: Int?) -> Bool {
+        guard state != .stopped, session == summaryID, let task, task.isSupervised, taskLog != nil, !taskIsDone else { return false }
+        if taskLog?.exitedAt == nil {
+            taskLog?.exitedAt = now()
+            recorder?.event(.taskExited, detail: task.name, at: moment())
+        }
+        taskLog?.exitStatus = status
+        taskLog?.signal = signal
+        graceTask?.cancel()
+        taskEnded()
+        return true
+    }
+
+    private func taskEnded() {
+        guard state != .stopped, !taskIsDone, let taskLog else { return }
+        taskIsDone = true
+        processes.stopWatching()
+        if endIfTaskIsDone() { return }
+        saveCheckpoint()
+        notify("\(taskLog.name) exited", (TaskDisplay.result(taskLog).map { $0 + ". " } ?? "") + "The session goes on. " + TaskDisplay.caveat)
+    }
+
+    /// While paused nothing is kept awake, so this waits until the session goes on.
+    @discardableResult
+    private func endIfTaskIsDone() -> Bool {
+        guard state == .running, taskIsDone, let task, settings.endsWhenTaskExits || task.isSupervised else { return false }
+        end(.manual, automatic: .taskExited(task.name))
+        return true
+    }
+
+    /// The session's own identifier, for `awake-and-online run`.
+    var currentSession: UUID? { state == .stopped ? nil : summaryID }
 
     // MARK: - Schedule
 
@@ -385,7 +539,7 @@ public final class SessionController {
             networkChanges: s.networkChanges, connectivityLog: connectivityLog, timeline: timeline?.compacted(),
             transferWatch: transferWatch?.summary, name: sessionName, preset: sessionPreset.rawValue,
             mouse: modulesUsed.contains("Mouse Jiggler") ? s.mouse : nil,
-            displayOffAt: s.displayOffAt, displayOffDuration: s.displayOffAt == nil ? nil : s.displayOff.total(at: date), automaticEnd: automaticEnd, power: powerRecorder.log)
+            displayOffAt: s.displayOffAt, displayOffDuration: s.displayOffAt == nil ? nil : s.displayOff.total(at: date), automaticEnd: automaticEnd, power: powerRecorder.log, task: taskLog)
     }
 
     private func saveCheckpoint() {
@@ -480,7 +634,11 @@ public final class SessionController {
         if endIfBatteryIsLow() { return clockChanged() }
         applyComponents()
         saveCheckpoint()
-        if suspendReasons.isEmpty { clockChanged() }
+        // First the battery, then the time, then the task: whichever is met first by this order is the reason.
+        if suspendReasons.isEmpty {
+            clockChanged()
+            endIfTaskIsDone()
+        }
     }
 
     /// The power adapter was connected or disconnected, or the charge changed. What happened during
@@ -568,6 +726,7 @@ public final class SessionController {
                         guard !Task.isCancelled, let self else { return }
                         recorder?.advance(to: moment())
                         saveCheckpoint()
+                        updateMinutesLeft()
                     }
                 }
             }
@@ -711,15 +870,18 @@ public final class SessionController {
 
     /// Seconds until Auto-Stop would end the session if activity stays low; nil while it isn't low.
     public var autoStopCountdown: TimeInterval? {
-        guard state == .running, isMonitoring, settings.isAutoStopActive, let since = transferWatch?.quiet(at: moment()) else { return nil }
+        guard state == .running, isMonitoring, isLowActivityRuleOn, let since = transferWatch?.quiet(at: moment()) else { return nil }
         return max(0, Double(settings.autoStopMinutes) * 60 - (uptime() - since.uptime))
     }
+
+    /// A command of `awake-and-online run` may well work without any traffic.
+    private var isLowActivityRuleOn: Bool { settings.isAutoStopActive && task?.isSupervised != true }
 
     /// Auto-Stop: ends the session once every watched direction has been quiet for long enough.
     /// Silence that something else may explain never counts: without a network, while the endpoint
     /// doesn't respond, or before a check has confirmed that it does.
     private func checkAutoStop() {
-        guard state == .running, settings.isAutoStopActive, let watch = transferWatch else { return }
+        guard state == .running, isLowActivityRuleOn, let watch = transferWatch else { return }
         if lastPath?.hasNetwork == false || settings.probeEnabled && statistics.lastReachable == false {
             transferWatch?.restartQuiet()
             return

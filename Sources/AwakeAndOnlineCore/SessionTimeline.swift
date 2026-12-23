@@ -36,6 +36,8 @@ public struct TimelineEvent: Equatable, Sendable {
         case autoStopped, batteryStopped, powerConnected, powerDisconnected, batteryLow
         /// Since 1.1.0. Activity stayed low after the endpoint responded again; the detail says for how long.
         case uploadStillLow, downloadStillLow
+        /// Since 1.2.0; the detail is the name of the app or command the user chose to follow.
+        case taskFollowed, taskUnfollowed, taskExited, taskOthersEnded
 
         /// Found at the next check or from an average, so the time is approximate.
         /// The rest are times at which macOS or the user told the app.
@@ -51,7 +53,7 @@ public struct TimelineEvent: Equatable, Sendable {
     /// Seconds since the start of the session, sleep included.
     public var offset: TimeInterval
     public var kind: Kind
-    /// A module name or an interface type such as "Wi-Fi". Never an address.
+    /// A module name, an interface type such as "Wi-Fi" or the name of the followed task. Never an address.
     public var detail: String?
 }
 
@@ -68,7 +70,7 @@ public struct TimelineCheck: Equatable, Sendable {
 }
 
 /// The course of one session on a single time axis: bounded, and without addresses,
-/// URLs, app names or content.
+/// URLs or content. The only app it names is the one the user chose to follow.
 ///
 /// Retention: at most 360 buckets while recording. They start at 10 s and double in length
 /// whenever the session outgrows them (1 h at 10 s, 8 h at 80 s, 16 h at 160 s). The history

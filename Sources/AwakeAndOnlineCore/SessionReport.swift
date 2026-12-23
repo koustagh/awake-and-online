@@ -9,7 +9,7 @@ public struct SessionReport: Equatable, Sendable {
 
     public enum Kind: String, Sendable {
         case endedUnexpectedly, endedAutomatically, noNetwork, unreachable, httpErrors, slept, otherUser, notRecorded, checksOff
-        case lowActivity, noActivity, mouseStill, nothingUnusual, totalsOnly
+        case lowActivity, noActivity, mouseStill, nothingUnusual, totalsOnly, task
     }
 
     /// One observation.
@@ -190,7 +190,9 @@ public struct SessionReport: Equatable, Sendable {
             add(.endedUnexpectedly, .problem, "Ended unexpectedly",
                 "The app closed without stopping this session, for example after a crash, a restart or an empty battery. What happened after \(time(s.end)) is not known.")
         }
-        if let end = s.automaticEnd { add(.endedAutomatically, end.kind == .lowBattery ? .attention : .neutral, end.title, end.explanation) }
+        if let task = s.task { add(.task, task.endedBadly ? .attention : .neutral, Self.title(task), Self.explanation(task, s, isRunning: isRunning, time: time)) }
+        // With a task, its finding already says why the session ended.
+        if let end = s.automaticEnd, !s.endedWithTask { add(.endedAutomatically, end.kind == .lowBattery ? .attention : .neutral, end.title, end.explanation) }
         if let offline = total?.offline, offline >= 1 {
             add(.noNetwork, .problem, "No network connection for \(length(Double(offline)))",
                 "macOS reported that this Mac had no network, such as Wi-Fi or a cable.")
@@ -265,6 +267,29 @@ public struct SessionReport: Equatable, Sendable {
         return found
     }
 
+    /// "make exited with status 2", "ffmpeg exited", "Xcode didn't exit during the session"
+    private static func title(_ task: TaskLog) -> String {
+        if task.exitedAt == nil { return task.unfollowedAt == nil ? "\(task.name) wasn't seen to exit" : "\(task.name) was followed for part of the session" }
+        if let signal = task.signal { return "\(task.name) was ended by signal \(signal)" }
+        return task.exitStatus.map { "\(task.name) exited with status \($0)" } ?? "\(task.name) exited"
+    }
+
+    private static func explanation(_ task: TaskLog, _ s: SessionSummary, isRunning: Bool, time: (Date) -> String) -> String {
+        guard let exited = task.exitedAt else {
+            if let date = task.unfollowedAt { return "You stopped following it at \(time(date)). What it did after that wasn't recorded." }
+            if isRunning { return "It is still running." }
+            return s.isIncomplete == true ? "The app closed first, so it isn't known what became of it." : "It was still running when the session ended. The app doesn't stop it."
+        }
+        var text = "It ended at \(time(exited))" + (s.endedWithTask && task.othersLeft ?? 0 == 0 ? ", and that ended the session." : ".")
+        if let n = task.othersLeft, n > 0 {
+            text += " \(n == 1 ? "1 process" : "\(n) processes") it had started went on"
+                + (task.othersEndedAt.map { " until \(time($0))" + (s.endedWithTask ? ", and then the session ended." : ".") } ?? ", and no end was seen.")
+        }
+        if task.exitStatus == 0 { return text + " By convention 0 means success. The app didn't look at the result." }
+        if task.endedBadly { return text + (task.signal == nil ? " By convention anything but 0 means a problem. The output of the command explains it." : " A signal can come from Control-C, from another program or from a crash.") }
+        return text + " " + TaskDisplay.caveat
+    }
+
     private static func limits(_ s: SessionSummary) -> [String] {
         var text: [String] = []
         if s.timeline == nil { text.append("This session is from an older version, which didn't record its course: sleep, lost networks and monitoring gaps may be missing.") }
@@ -319,6 +344,9 @@ public struct SessionReport: Equatable, Sendable {
         var used = Set<Int>()
         for (n, event) in events.enumerated() where !isListed(event) {
             var detail = event.kind == .powerConnected || event.kind == .powerDisconnected ? event.detail.map { "Battery at " + $0 } : nil
+            if event.kind == .taskExited, let task = s.task {
+                detail = TaskDisplay.result(task) ?? task.othersLeft.flatMap { $0 > 0 ? "\(TaskDisplay.processes($0)) it had started went on" : nil }
+            }
             if let end = ends[event.kind] {
                 if let m = events.indices.first(where: { $0 > n && events[$0].kind == end && !used.contains($0) }) {
                     used.insert(m)
@@ -374,6 +402,8 @@ public struct SessionReport: Equatable, Sendable {
         case .uploadLow, .downloadLow, .uploadStillLow, .downloadStillLow: (.attention, 3)
         case .uploadActive, .downloadActive, .networkBack, .endpointBack, .httpOK, .wake: (.good, 2)
         case .batteryLow: (.attention, 3)
+        case .taskExited: (.neutral, 5)
+        case .taskFollowed, .taskUnfollowed, .taskOthersEnded: (.neutral, 3)
         case .uploadStart, .downloadStart, .userAway, .powerConnected, .powerDisconnected: (.neutral, 2)
         case .moduleOn, .moduleOff, .clockChanged, .userBack, .extended, .autoStopped, .batteryStopped: (.neutral, 1)
         case .networkChanged, .other: (.neutral, 0)

@@ -4,6 +4,9 @@ import NetworkAwareness
 /// Display strings shared by the menu and windows. Pure, so the wording and
 /// "unavailable" rules are unit-tested; the views only lay them out.
 public enum SessionDisplay {
+    /// "1:05" in the menu bar: hours and minutes left.
+    public static func menuBarTime(_ minutes: Int) -> String { String(format: "%d:%02d", minutes / 60, minutes % 60) }
+
     /// Fixed-width clock, e.g. "01:24:08" (hours keep counting past 99).
     public static func clock(_ seconds: TimeInterval) -> String {
         let t = Int(max(0, seconds))

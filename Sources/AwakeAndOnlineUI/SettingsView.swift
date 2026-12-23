@@ -80,6 +80,7 @@ public struct SettingsView: View {
             if controller.settings.durationPreset == .until {
                 DatePicker("Ends at", selection: minuteBinding(\.untilMinute), displayedComponents: .hourAndMinute)
             }
+            Toggle("End when the task exits", isOn: $controller.settings.endsWhenTaskExits)
             activityRule
             batteryRule
         } header: {
@@ -115,14 +116,15 @@ public struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Footnote("A check without a response and the next response (once each), Transfer Watch (low activity at most every 30 minutes), timed session completed, and a session that ended by itself. macOS asks for permission when you turn this on.")
+            Footnote("A check without a response and the next response (once each), Transfer Watch (low activity at most every 30 minutes), timed session completed, the exit of a task, and a session that ended by itself. macOS asks for permission when you turn this on.")
         }
         Section {
             Toggle("Show connection problems", isOn: $controller.settings.menuBarShowsProblems)
+            Toggle("Show the time left", isOn: $controller.settings.menuBarShowsTime)
         } header: {
-            Text("Menu bar icon")
+            Text("Menu bar")
         } footer: {
-            Footnote("While a session runs with Connectivity on, the dot becomes an exclamation mark when the endpoint doesn't respond.")
+            Footnote("While a session runs with Connectivity on, the dot becomes an exclamation mark when the endpoint doesn't respond. The time left (1:05 is 1 hour and 5 minutes) appears for sessions with an end time and changes about once a minute.")
         }
     }
 
@@ -152,6 +154,9 @@ public struct SettingsView: View {
     /// Explains only the rules that are on.
     private var rulesNote: String {
         var text: [String] = []
+        if controller.settings.endsWhenTaskExits {
+            text.append("The task is the app or command you choose in the menu, for one session. If it leaves processes running in its group, the session waits for them. An exit doesn't show whether the work succeeded.")
+        }
         if controller.settings.endsAfterLowActivity {
             text.append("Low activity counts after at least a minute above the rate. It covers the whole Mac, not one app or file, so it doesn't show whether a transfer finished. Sleep, missing measurements, a lost network and an endpoint that doesn't respond start the time again.")
         }
