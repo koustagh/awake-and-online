@@ -71,7 +71,7 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 |---|---|
 | macOS | 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
 | Mac | Apple silicon (arm64). Intel Macs are not supported |
-| To install | macOS 26 or later with Swift 6.4: Xcode 27 or its Command Line Tools, which don't run on macOS 15. Swift 6.3 is known to fail |
+| To install | macOS 26.6 or later, and Xcode 27 or its Command Line Tools (Swift 6.4). Homebrew builds the app too, so it needs the same. Swift 6.3 is known to fail |
 
 ## Install
 
@@ -105,7 +105,7 @@ ditto build/AwakeAndOnline.app /Applications/AwakeAndOnline.app
 open /Applications/AwakeAndOnline.app
 ```
 
-With only the Command Line Tools 27, without Xcode, run `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk` before the build. Their macOS 27 SDK lacks a SwiftUI plugin, and the build fails with "SwiftUIMacros not found". Homebrew does this for you.
+With only the Command Line Tools 27, without Xcode, run `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk` before the build. Their macOS 27 SDK lacks a SwiftUI plugin, and the build fails with "plugin for module 'SwiftUIMacros' not found". Homebrew does this for you.
 
 Quit a running copy before you replace it. `swift run AwakeAndOnline` also works for a quick look, without notifications.
 
