@@ -322,6 +322,19 @@ private struct SessionTimelineChart: View {
     private var span: TimeInterval { range.upperBound - range.lowerBound }
 
     var body: some View {
+        interactiveLanes
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Session timeline")
+            .accessibilityValue(evidence.map(spoken) ?? timeline.summary)
+            .accessibilityHint("Adjust to move through the session")
+            .accessibilityAdjustableAction { model.step($0 == .increment ? 1 : -1, in: timeline) }
+            .accessibilityAction(named: "Zoom in") { model.scale(0.5, in: timeline) }
+            .accessibilityAction(named: "Zoom out") { model.scale(2, in: timeline) }
+            .accessibilityAction(named: "Show full session") { model.showAll() }
+    }
+
+    /// Apart from `body`, because Swift 6.2 can't type-check both chains as one expression.
+    private var interactiveLanes: some View {
         TimelineLanes(timeline: timeline, cells: cells, issues: issues, focus: model.issue, range: range)
             .equatable()
             .overlay { crosshair }
@@ -339,14 +352,6 @@ private struct SessionTimelineChart: View {
                 model.isPlaying.toggle()
                 return .handled
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Session timeline")
-            .accessibilityValue(evidence.map(spoken) ?? timeline.summary)
-            .accessibilityHint("Adjust to move through the session")
-            .accessibilityAdjustableAction { model.step($0 == .increment ? 1 : -1, in: timeline) }
-            .accessibilityAction(named: "Zoom in") { model.scale(0.5, in: timeline) }
-            .accessibilityAction(named: "Zoom out") { model.scale(2, in: timeline) }
-            .accessibilityAction(named: "Show full session") { model.showAll() }
     }
 
     /// Drawn on its own, so that pointing doesn't redraw the lanes.

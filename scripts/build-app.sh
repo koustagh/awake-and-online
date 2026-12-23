@@ -29,7 +29,15 @@ if [ ! -L build ]; then
     ln -s build.noindex build
 fi
 
-swift build -c release --product "$PRODUCT"
+# The Command Line Tools 27 lack the SwiftUI macro plugin that their macOS 27 SDK needs.
+# The macOS 26 SDK in the same package builds without it.
+CLT=/Library/Developer/CommandLineTools
+if [ -z "${SDKROOT:-}" ] && [ "$(xcode-select -p)" = "$CLT" ] && [ -d "$CLT/SDKs/MacOSX26.sdk" ]; then
+    export SDKROOT="$CLT/SDKs/MacOSX26.sdk"
+fi
+
+# No debug info: Swift 6.2 crashes while writing it for SessionTimelineChart.
+swift build -c release --product "$PRODUCT" -Xswiftc -gnone
 BIN="$(swift build -c release --show-bin-path)/$PRODUCT"
 
 rm -rf "$APP"
