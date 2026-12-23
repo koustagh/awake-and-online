@@ -19,9 +19,9 @@ File names of such builds end in `-unnotarized`, so they can't be mistaken for a
 
 ## Free distribution plan
 
-1. **Source code on GitHub.** The only way to install for now. Releases contain the source, no app.
+1. **Source code on GitHub, built on the user's Mac**, by hand or with the [Homebrew tap](https://github.com/koustagh/homebrew-tap). Releases contain the source, no app.
 2. **No disk image until it can be notarized.** `scripts/release.sh --adhoc` makes one for testing on your own Macs.
-3. **No Homebrew cask for now.** Homebrew's own collection requires apps to pass Gatekeeper. A private tap would only hide the missing notarization behind a command.
+3. **No Homebrew cask for now.** Homebrew's own collection requires apps to pass Gatekeeper. The tap has a formula that builds from source, so it hands out no app that Apple hasn't checked.
 4. **No automatic updates.** The app makes no connection you didn't ask for. Use *Watch › Custom › Releases* on GitHub to hear about new versions.
 5. **Notarization later, perhaps.** `scripts/release.sh --notarize` is ready for the day there is a certificate. It has not been run yet.
 
@@ -32,8 +32,9 @@ File names of such builds end in `-unnotarized`, so they can't be mistaken for a
 3. Go through [MANUAL_TESTS.md](MANUAL_TESTS.md) with that exact file.
 4. Tag the commit from the `.dmg.txt` file (`git tag -a v1.0.0 COMMIT`), push the tag, and create a release from it. Attach the image only if it's notarized.
 5. For a notarized image: download it in a browser, compare the checksum and open it on a Mac with Gatekeeper on.
+6. Update the [Homebrew tap](https://github.com/koustagh/homebrew-tap): in `Formula/awake-and-online.rb`, set the new tag in `url` and the SHA-256 of that archive (`curl -sL URL | shasum -a 256`). Install it from a local copy of the tap, run `brew test`, then push.
 
-Never replace a published file. Make a new version instead.
+Never replace a published file or move a published tag: the formula's checksum would no longer match. Make a new version instead.
 
 With a certificate, step 2 becomes:
 

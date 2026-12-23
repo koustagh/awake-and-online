@@ -11,7 +11,7 @@ A free, open-source menu bar app for macOS. It keeps your Mac awake while it wor
 
 [Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · MIT license
 
-> **Version 1.0.0, the first public release.** It has 258 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). You build it yourself: there is no ready-made download, because I can't notarize one.
+> **Version 1.0.0, the first public release.** It has 258 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
 
 ## Why it exists
 
@@ -71,11 +71,24 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 |---|---|
 | macOS | 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
 | Mac | Apple silicon (arm64). Intel Macs are not supported |
-| To build | Swift 6.4: Xcode 27 or its Command Line Tools. Swift 6.3 is known to fail |
+| To install | macOS 26 or later with Swift 6.4: Xcode 27 or its Command Line Tools, which don't run on macOS 15. Swift 6.3 is known to fail |
 
 ## Install
 
-For now you build the app yourself. It takes a minute or two and you don't need an Apple account.
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install koustagh/tap/awake-and-online
+awake-and-online                # starts the app; its icon appears in the menu bar
+```
+
+Homebrew downloads the source of the release, checks it and builds the app on your Mac. That usually takes a minute or two, and you don't need an Apple account.
+
+| To | Do this |
+|---|---|
+| See it in Applications | `ln -s "$(brew --prefix)/opt/awake-and-online/AwakeAndOnline.app" /Applications/` |
+| Update | Quit the app, then `brew update && brew upgrade awake-and-online` |
+| Uninstall | Quit the app, then `brew uninstall awake-and-online`, and delete the link in Applications if you made one. Settings and history stay: see [Privacy](#privacy) |
 
 There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
@@ -91,6 +104,8 @@ scripts/build-app.sh            # makes build/AwakeAndOnline.app, signed for thi
 ditto build/AwakeAndOnline.app /Applications/AwakeAndOnline.app
 open /Applications/AwakeAndOnline.app
 ```
+
+With only the Command Line Tools 27, without Xcode, run `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk` before the build. Their macOS 27 SDK lacks a SwiftUI plugin, and the build fails with "SwiftUIMacros not found". Homebrew does this for you.
 
 Quit a running copy before you replace it. `swift run AwakeAndOnline` also works for a quick look, without notifications.
 
