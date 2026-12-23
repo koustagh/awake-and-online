@@ -2,7 +2,7 @@
 
 What automated tests can't show, and whether anyone has seen it work. "Open" means there is no evidence yet, not that it fails.
 
-Everything so far was tested on one Mac: a MacBook with an M5 and macOS 26.7.
+Everything so far was tested by hand on one Mac: a MacBook with an M5 and macOS 26.7. Other systems have only run on [virtual machines](https://github.com/koustagh/awake-and-online/actions/runs/51443356625), which can't show sleep, a battery, permissions or how the windows look.
 
 ## Status for 1.1.0
 
@@ -14,7 +14,8 @@ Everything so far was tested on one Mac: a MacBook with an M5 and macOS 26.7.
 | Pointer movement with permission | Seen with 0.4.2. The code that moves the pointer hasn't changed since |
 | Wi-Fi off and on | **Open**, automated tests only |
 | VPN: full tunnel, split tunnel, per app, proxy | **Open**, simulated interfaces only |
-| macOS 15 | **Open.** Built for it, never run on it, and not yet built on it. With Swift 6.2.4 on macOS 26, all tests pass |
+| macOS 15, Apple silicon and Intel | **Open** on a real Mac: [how to try it](TEST_ON_ANOTHER_MAC.md). On virtual machines version 1.1.0 builds with Xcode 26.3, passes all tests, starts and recovers after a crash |
+| macOS 26 on Intel | **Open** on a real Mac. The same passed on a virtual machine with Xcode 26.6 |
 | Low-activity rule with a real transfer | Passed: a session ended 5 minutes after a real download stopped. **Open** with sleep in between |
 | Battery rule on a real discharge | Passed: the session ended when the charge fell to the limit, and released the assertion |
 | Power adapter events | **Open**, simulated only |

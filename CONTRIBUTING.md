@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for looking. The most useful contributions now are reports from setups I don't have: macOS 15, other Apple silicon Macs, real VPNs, long nights.
+Thank you for looking. The most useful contributions now are reports from setups I don't have: macOS 15, Intel, other Apple silicon Macs, real VPNs, long nights. [How to try another Mac](docs/TEST_ON_ANOTHER_MAC.md).
 
 ## Report a problem
 

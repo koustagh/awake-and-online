@@ -7,7 +7,8 @@ body:
     attributes:
       label: What did you test?
       options:
-        - macOS 15
+        - macOS 15 on Apple silicon
+        - An Intel Mac
         - A session of eight hours or more
         - Sleep and wake
         - Wi-Fi off and on

@@ -76,22 +76,22 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 
 | | |
 |---|---|
-| To run it | macOS 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
-| Mac | Apple silicon (arm64). Intel Macs are not supported |
+| To run it | macOS 15 Sequoia or later. Developed on macOS 26; **on macOS 15 it has run only on virtual machines** |
+| Mac | Apple silicon. **Intel is experimental:** build it from source, because Homebrew installs it only on Apple silicon. No real Intel Mac has run it yet |
 | To build it | Swift 6.4 is what it is developed with: Xcode 27 or just its Command Line Tools, on macOS 26.6 or later. Full Xcode isn't needed. Older versions: see below |
-| With Homebrew | The same as to build it, because the formula builds the app on your Mac |
+| With Homebrew | Apple silicon, macOS 26.6 and Swift 6.4, because the formula builds the app on your Mac |
 
-What has really been tried, all on one Mac (M5, macOS 26.7):
+What has really been tried. *Real Mac* is one MacBook (M5, macOS 26.7). *Virtual machine* means [GitHub's test machines](https://github.com/koustagh/awake-and-online/actions/runs/51443356625): the app builds, passes all tests, starts and recovers after a crash. They can't show sleep, the battery, permissions or how the windows look.
 
 | | Status |
 |---|---|
-| Build, all tests and start with Swift 6.4 | **Verified** |
+| Build, all tests and start with Swift 6.4 | **Verified** on a real Mac |
 | Build, all tests and start with Swift 6.2.4 from swift.org | **Verified.** On macOS 26 the controls then have the newer system look |
-| Build with Apple's tools for macOS 15 (Xcode 26.3) | Expected to work, not tried |
-| Running on macOS 15 | Expected to work, not tried |
-| Another Mac, or a Mac without a battery | Expected to work, not tried |
+| macOS 15 on Apple silicon and on Intel, Xcode 26.3 | Virtual machine only |
+| macOS 26 on Intel, Xcode 26.6 | Virtual machine only |
+| macOS 15 or Intel on a real Mac, or a Mac without a battery | **Not tried** |
 
-If you can try one of these, [please say how it went](https://github.com/koustagh/awake-and-online/issues/2).
+macOS 26 is the last version for Intel Macs, so Intel support will end with it. If you can try one of these, here is [a guide of 30 minutes](docs/TEST_ON_ANOTHER_MAC.md).
 
 ## Install
 
