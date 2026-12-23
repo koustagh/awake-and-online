@@ -3,6 +3,7 @@
 # Uses an isolated copy with its own bundle ID and home folder: the installed app,
 # its settings and its history are not touched. No network, about 15 seconds.
 #   scripts/test-recovery.sh [app]     default: build/AwakeAndOnline.app
+# LAUNCH_WAIT=15 gives a slow machine more seconds for each start.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP="${1:-build/AwakeAndOnline.app}"; WORK="$(mktemp -d)"; ID=online.awakeand.recovery-test; PID=""
@@ -16,7 +17,7 @@ launch() {   # an all-day schedule starts the session without any UI
     CFFIXED_USER_HOME="$WORK/home" "$WORK/T.app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$WORK/T.app/Contents/Info.plist")" \
         -settings.v1 "<$(printf %s "$JSON" | xxd -p | tr -d '\n')>" -welcome.shown YES "$@" >/dev/null 2>&1 &
     PID=$!; disown
-    sleep 4
+    sleep "${LAUNCH_WAIT:-4}"
 }
 held() { pmset -g assertions | grep -c "pid $PID(" || true; }
 DATA="$WORK/home/Library/Application Support/$ID"
