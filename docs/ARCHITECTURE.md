@@ -18,6 +18,7 @@ A SwiftPM package for macOS 15 or later, in Swift 6 language mode, without third
 - Checks run one after the other in a single loop. A token discards results that belong to an earlier loop or session, and a new loop waits for the cancelled one, so requests never overlap.
 - Sleep and fast user switching call `suspend`; waking calls `resume`. After a wake, checks wait up to 15 seconds for a network, because Wi-Fi typically drops briefly and comes back.
 - Whether a session runs is never saved, so a launch never resumes one. Only the optional schedule can start a session at launch.
+- `Session Rules` are conditions on values the session has anyway, not a system of their own: the end time, `TransferWatch.quiet(at:)` and `PowerStatus`. The controller ends the session and stores an `AutomaticEnd`.
 - While a session runs, its summary is saved about once a minute. After a crash the next launch adds it to History as incomplete.
 
 ## macOS interfaces
@@ -30,6 +31,7 @@ A SwiftPM package for macOS 15 or later, in Swift 6 language mode, without third
 | Network Monitor | `sysctl(NET_RT_IFLIST2)` and exact 64-bit interface counters |
 | Interfaces and route | `getifaddrs`, and the source address a UDP `connect` selects (nothing is sent) |
 | Network changes | `NWPathMonitor` |
+| Battery and adapter | `IOPSCopyPowerSourcesInfo`, and `IOPSNotificationCreateRunLoopSource` for changes |
 
 Only public APIs, and no administrator rights.
 
@@ -39,6 +41,7 @@ Only public APIs, and no administrator rights.
 
 - A value that wasn't measured is `nil` and shown as "—", never as 0.
 - New fields in `history.json` are optional. Older files stay readable, and `AppSettings` decodes missing keys as defaults.
+- An enum that is stored in a required field can't get new values: an older version would lose the whole history. That is why `AutomaticEnd` is a field of its own next to `SessionEndReason`, and why its decoding never fails.
 - Views that aren't visible don't refresh. A closed SwiftUI window keeps its views alive, so nothing outside the visibility check may read live values.
 
 ## Tests

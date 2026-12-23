@@ -58,6 +58,7 @@ Scale: 4, 8, 12, 16, 24 pt (`Brand.Space`). A few optical adjustments inside sma
 
 - **Menu**, 360 pt wide. Stopped: preset, name, duration with its end, modules, Start, last result. Running: name, elapsed time, time left, Extend, traffic, endpoint, modules (closed), Stop, latest issue. It scrolls only if the display is too small. The Accessibility callout appears only when Mouse Jiggler is on without permission.
 - **Session Report**, 860 × 740: sidebar with Report, Connectivity, Network, Diagnostics. It refreshes once per second only while visible. Code outside the `isVisible` gate (toolbar, titles) must not read live values: use `hasLatestSession`, not `latestSession`.
+- **Session Rules**: Settings › General holds every condition that ends a session. The menu has no switches for them, only one line, *Also ends after … or at …*, when a rule is active. It opens the settings, and during a session shows what is close. A new condition belongs there too, never as another switch in the menu.
 - **Settings**: standard toolbar tabs with General, Mouse, Keep Awake, Connectivity, Network, About. Panes are locked during a session, with an explanation.
 - **Report**: name and time, result in one or two sentences, timeline, events, figures, limits. Technical values are under *Details*. The reader can stop after the first line.
 - **History**, 980 × 780: searchable list by date next to the report. Table and comparison are other views of the same window.

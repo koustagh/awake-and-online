@@ -28,7 +28,36 @@ Not the Transfer Test: that one sends its own requests, Transfer Watch only look
 - **One alert** per stop, and one when 60 seconds of activity return.
 - Sleep and missing samples are never low activity: the inactivity time starts again after them.
 - **What it can't know.** The figures are the total of the Mac: other apps can hide a transfer that has stopped, and protocol overhead counts too. Low activity can mean finished, paused, stalled or failed. If macOS reported no network, or the endpoint didn't respond, around the start, the app says so, as an observation and not as the reason.
-- It never sends traffic, and never stops a session.
+- It never sends traffic. Only the session rule below ends a session.
+
+### The low-activity rule
+
+Off by default. It uses the same samples and the same rate as Transfer Watch, but is stricter, because it ends something.
+
+- At least one watched direction must have been **armed** first: a minute above the rate.
+- **Every** watched direction must have been quiet for the whole time. Quiet means that its average since it became quiet is below the rate. A transfer in chunks is therefore not quiet, and a short burst of another app doesn't start the time again.
+- For a minute after any window above the rate the session never ends.
+- The time starts again after sleep, missing or late samples, while macOS reports no network, and with every check that gets no response. If Connectivity is on, a check has to be answered during the quiet time before the session ends. An endpoint that never responds therefore keeps the session running.
+- It means "this Mac moved little data for this long", nothing more.
+
+### Still low after a recovery
+
+Reported only when all of this was measured, in this order:
+
+1. sustained activity, still there at the last response before the silence (a drop up to 10 seconds earlier counts, because that is how precise the windows are);
+2. a check without a response;
+3. a response;
+4. an average below the rate for the whole inactivity time after that response.
+
+If a check fails again in between, the time counts from the next response. A minute of activity, sleep or missing samples ends the observation without a result. Traffic that stopped while the endpoint still answered is ordinary low activity. The order suggests a connection between the events but doesn't prove one.
+
+## Battery and power
+
+- The charge and the power supply are what macOS reports (`IOPowerSources`). The app is told about changes and never asks on a timer.
+- Only the built-in battery counts. A Mac without one, a UPS or an answer without a charge means *unknown*: nothing is shown, and the battery rule never applies.
+- Events: adapter connected or disconnected, and the battery reaching 20% and 10%, once per discharge. A change during sleep is noted when the Mac next tells the app, usually at the next wake.
+- The battery rule applies only without a power adapter. If an adapter is too weak and the charge falls anyway, macOS still reports adapter power, and the rule doesn't apply.
+- A paused session keeps nothing awake, so the rule is checked when it goes on.
 
 ## VPN and route diagnostics: what can and can't be known
 
@@ -51,6 +80,8 @@ For each check, the app records the local address URLSession used and the interf
 | Timed session | Ends at the wall-clock time shown when it started, including any paused time. |
 | Schedule window starts | If no session is running, a *scheduled* session starts and ignores the duration setting. A running manual session is left alone. |
 | Schedule window ends | A scheduled session stops. A manual session never stops because of the schedule. |
+| A session rule ends the session | Like Stop: nothing is kept awake, and the session doesn't start again by itself, also not in the same schedule window. The next window can start a new one. |
+| Start below the battery limit | The session doesn't start, and the menu says why. For a schedule, a notification does, if they are on. |
 | Manual Stop during a window | That window does not restart, even after an app restart. The next window does. |
 | Crash, forced quit, power loss | The next launch adds the session to History as *Ended unexpectedly*, up to the last saved state (at most about a minute earlier; for a crash during sleep, the start of the sleep). After a power loss the last save can be missing or damaged. Nothing is resumed. |
 | App restart | A manual session is never resumed. If the schedule is on and a window is active that hasn't been handled yet, it starts. |

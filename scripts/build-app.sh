@@ -15,7 +15,7 @@ if [ "${1:-}" = "--test" ]; then
     DISPLAY_NAME="Awake & Online Test"
     BUNDLE_ID=online.awakeand.app.test
 fi
-VERSION=1.0.0
+VERSION=1.1.0
 PRERELEASE=   # for example beta.1: part of the tag and the file name
 # Optional: a code-signing identity from your keychain (e.g. a self-signed
 # "Awake & Online Dev" certificate). A stable identity keeps the same

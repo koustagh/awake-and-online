@@ -11,7 +11,7 @@ A free, open-source menu bar app for macOS. It keeps your Mac awake while it wor
 
 [Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · MIT license
 
-> **Version 1.0.0, the first public release.** It has 258 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
+> **Version 1.1.0.** It has 279 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
 
 ## Why it exists
 
@@ -23,6 +23,7 @@ If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/ap
 
 - **A large upload or backup overnight.** The report says whether the Mac stayed awake, when the endpoint was silent, and when traffic dropped and came back.
 - **A long render, build or remote session.** Keep Awake holds the Mac for a set time, until a time of day, on a schedule, or until you stop it.
+- **A night on battery, or a download that ends at 2 AM.** Session Rules can end the session at a low battery, or once traffic has been quiet for a while, so the Mac can sleep.
 - **A connection you don't trust.** One small HTTPS check a minute gives you times and response codes instead of a feeling.
 - **How much data moved.** Session totals for the whole Mac, per network interface.
 
@@ -42,7 +43,7 @@ If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/ap
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/jump-to-issue-dark.png"><img src="docs/images/jump-to-issue-light.png" alt="Jump to issue: eight unanswered checks between 3:14 and 3:22 AM and the drop in upload activity" width="820"></picture>
 
-<sub>All pictures show the real app, version 1.0.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
+<sub>All pictures show the real app, version 1.1.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
 
 ## Four modules
 
@@ -55,7 +56,9 @@ They are independent. Nothing runs, and nothing is contacted, until you switch a
 | **Network Monitor** | Reads the byte counters macOS keeps for each network interface | none |
 | **Mouse Jiggler** | Moves the pointer 2 points and back every 30 seconds. Off by default. Never clicks or types, and skips a turn while you use the mouse | none |
 
-Also: presets, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet.
+**Session Rules** decide when a session ends: after a time, when network activity has stayed low, or at a low battery. The last two are off until you switch them on. The report says which one it was.
+
+Also: presets, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet, and whether it stays quiet after the endpoint responds again.
 
 ## What it can't do
 
@@ -69,9 +72,12 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 
 | | |
 |---|---|
-| macOS | 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
+| To run it | macOS 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
 | Mac | Apple silicon (arm64). Intel Macs are not supported |
-| To install | macOS 26.6 or later, and Xcode 27 or its Command Line Tools (Swift 6.4). Homebrew builds the app too, so it needs the same. Swift 6.3 is known to fail |
+| To build it | Swift 6.4 is what it is developed with: Xcode 27 or just its Command Line Tools, on macOS 26.6 or later. Full Xcode isn't needed. Older versions: see below |
+| With Homebrew | The same as to build it, because the formula builds the app on your Mac |
+
+Swift 6.2.4 has built and started the app on macOS 26, but nobody has tried Apple's own tools for macOS 15 (Xcode 26.3). If you can, [please say how it went](https://github.com/koustagh/awake-and-online/issues/2).
 
 ## Install
 
@@ -104,8 +110,6 @@ scripts/build-app.sh            # makes build/AwakeAndOnline.app, signed for thi
 ditto build/AwakeAndOnline.app /Applications/AwakeAndOnline.app
 open /Applications/AwakeAndOnline.app
 ```
-
-With only the Command Line Tools 27, without Xcode, run `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk` before the build. Their macOS 27 SDK lacks a SwiftUI plugin, and the build fails with "plugin for module 'SwiftUIMacros' not found". Homebrew does this for you.
 
 Quit a running copy before you replace it. `swift run AwakeAndOnline` also works for a quick look, without notifications.
 
@@ -155,11 +159,11 @@ Logic lives in the two lower layers, where it can be tested without a window. Mo
 ## Tests
 
 ```sh
-scripts/test.sh                 # 258 tests, about half a minute with the build; no internet access
+scripts/test.sh                 # 279 tests, about half a minute with the build; no internet access
 scripts/check.sh all            # also the bundle, crash recovery, thread and address sanitizers
 ```
 
-The tests use fakes for the network, the clock, the pointer and the counters. What only a person can check, such as real sleep and wake, is in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md), with an honest status.
+The tests use fakes for the network, the clock, the pointer, the battery and the counters. What only a person can check, such as real sleep and wake, is in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md), with an honest status.
 
 ## Troubleshooting
 
@@ -173,7 +177,9 @@ The tests use fakes for the network, the clock, the pointer and the counters. Wh
 
 **The numbers differ from my router's.** Network Monitor counts all traffic on the Mac's standard interfaces during the session, with protocol overhead. Tunnels are listed separately. See [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
 
-**The build fails with "unable to type-check this expression in reasonable time".** Your Swift is older than 6.4. Check with `swift --version`.
+**The session ended earlier than I expected.** The last line under *What happened* names the reason. Low activity and low battery are set in Settings › General › Session Rules.
+
+**The build fails.** Check `swift --version`. 6.4 is known to work. For an older one, please open an issue with the first error.
 
 ## Made with AI assistance
 
