@@ -11,7 +11,7 @@ func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [],
     func at(_ seconds: Double) -> Moment { Moment(date: start + seconds, uptime: seconds) }
     var r = TimelineRecorder(at: at(0), state: .running, hasNetwork: true), log = ConnectivityTimeline(), settings = AppSettings()
     settings.transferWatchUpload = watch
-    var transfer = TransferWatch(settings), up = 0.0, down = 0.0, checks = 0, lost = false
+    var transfer = TransferWatch(settings), up = 0.0, down = 0.0, checks = 0, lost = false, answered: Moment?
     r.checksEnabled(every: 60)
     log.checksRunning(every: 60, at: at(0))
     for step in 0..<(minutes * 6) {
@@ -28,6 +28,7 @@ func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [],
                 case .started(_, let since): r.event(.uploadStart, at: Moment(date: since, uptime: since.timeIntervalSince(start)))
                 case .low: if let low = transfer?.summary.periods.last { r.event(.uploadLow, at: at(low.start.timeIntervalSince(start))) }
                 case .resumed: r.event(.uploadActive, at: at(t))
+                case .stillLow(let low): r.event(.uploadStillLow, detail: ConnectivityDisplay.duration(low.duration), at: at(t))
                 }
             }
         }
@@ -38,6 +39,7 @@ func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [],
         if bad, !lost { r.event(.endpointLost, at: at(t + took)) }
         if !bad, lost { r.event(.endpointBack, at: at(t + took)) }
         lost = bad
+        if bad { transfer?.checkFailed(at: at(t), lastAnswer: answered) } else { answered = at(t + took); transfer?.checkAnswered(at: at(t + took)) }
         log.record(reachable: !bad, hasNetwork: true, failure: bad ? .timedOut : nil, duration: took, at: at(t + took))
     }
     let end = at(Double(minutes) * 60), failed = fails.count + errors.count

@@ -25,6 +25,20 @@ public struct LowActivityPeriod: Codable, Equatable, Sendable {
     public var endpointUnreachable = false
 }
 
+/// Activity that stayed low after the endpoint had been silent and answered again. Four things were
+/// observed, in this order: sustained activity, a check without a response, a response, and an average
+/// below the threshold for the whole inactivity time after it. It names no cause. Since 1.1.0.
+public struct TransferRecovery: Codable, Equatable, Sendable {
+    public var direction: TransferDirection
+    public var firstFailure: Date
+    public var response: Date
+    /// Last moment known to be low, and the time since the response.
+    public var end: Date
+    public var duration: TimeInterval
+    /// Sustained activity followed.
+    public var resumed = false
+}
+
 /// What a session keeps about Transfer Watch: at most 20 periods, no addresses.
 public struct TransferWatchLog: Codable, Equatable, Sendable {
     public static let maximumPeriods = 20
@@ -35,6 +49,8 @@ public struct TransferWatchLog: Codable, Equatable, Sendable {
     public var periodCount = 0
     /// Since 0.6.0. Directions with sustained activity at any time; nil in older sessions, where it isn't known.
     public var activeDirections: [TransferDirection]?
+    /// Since 1.1.0; nil when there was none, and in older sessions. At most `maximumPeriods`.
+    public var recoveries: [TransferRecovery]?
 
     init(thresholdKB: Int, inactivityMinutes: Int, directions: [TransferDirection]) {
         self.thresholdKB = thresholdKB
@@ -51,6 +67,7 @@ public struct TransferWatchLog: Codable, Equatable, Sendable {
         directions = (try? c?.decode([TransferDirection].self, forKey: .directions)) ?? []
         periods = (try? c?.decode([LowActivityPeriod].self, forKey: .periods)) ?? []
         activeDirections = try? c?.decodeIfPresent([TransferDirection].self, forKey: .activeDirections)
+        recoveries = try? c?.decodeIfPresent([TransferRecovery].self, forKey: .recoveries)
         periodCount = max(periods.count, (try? c?.decode(Int.self, forKey: .periodCount)) ?? 0)
     }
 }
@@ -73,6 +90,8 @@ public struct TransferWatch: Equatable, Sendable {
         case started(TransferDirection, since: Date)
         case low(TransferDirection, since: Date)
         case resumed(TransferDirection)
+        /// The endpoint responds again, and activity has stayed low since.
+        case stillLow(TransferRecovery)
     }
 
     public enum Status: Equatable, Sendable {
@@ -101,6 +120,18 @@ public struct TransferWatch: Equatable, Sendable {
         var quietSince: Moment?
         var quietBytes: UInt64 = 0
         var lastActive: Moment?
+        var recovery: Recovery?
+    }
+
+    /// A silent endpoint while this direction was active, and what followed.
+    private struct Recovery: Equatable, Sendable {
+        var failed: Moment
+        var answered: Moment?
+        /// Since the answer.
+        var bytes: UInt64 = 0
+        var activity: TimeInterval = 0
+        /// Set once activity has stayed low for long enough.
+        var result: TransferRecovery?
     }
 
     public let thresholdKB: Int
@@ -139,6 +170,7 @@ public struct TransferWatch: Equatable, Sendable {
         var copy = log
         for direction in directions { if let period = lanes[direction]?.period { Self.add(period, to: &copy) } }
         copy.periods.sort { $0.start < $1.start }
+        for direction in directions { if let result = lanes[direction]?.recovery?.result { Self.add(result, to: &copy) } }
         return copy
     }
 
@@ -148,15 +180,85 @@ public struct TransferWatch: Equatable, Sendable {
         guard windowLength >= Self.window else { return [] }
         let length = windowLength
         windowLength = 0
-        return directions.compactMap { direction in
-            guard var lane = lanes[direction] else { return nil }
+        return directions.flatMap { direction -> [Alert] in
+            guard var lane = lanes[direction] else { return [] }
             defer { lanes[direction] = lane }
             let rate = Double(lane.bytes) / length
             lane.bytes = 0
             lane.rate = rate
-            noteQuiet(&lane, bytes: UInt64((rate * length).rounded()), isActive: rate >= threshold, length: length, at: moment)
-            return evaluate(&lane, direction, isActive: rate >= threshold, length: length, at: moment)
+            let bytes = UInt64((rate * length).rounded())
+            noteQuiet(&lane, bytes: bytes, isActive: rate >= threshold, length: length, at: moment)
+            let recovery = noteRecovery(&lane, direction, bytes: bytes, isActive: rate >= threshold, length: length, at: moment)
+            // The more specific one first: it replaces the notification of the other.
+            return [recovery, evaluate(&lane, direction, isActive: rate >= threshold, length: length, at: moment)].compactMap(\.self)
         }
+    }
+
+    /// A check that began at `moment` got no response. `lastAnswer` is the response before it.
+    /// Only activity that was there until then counts: traffic that had already stopped while the
+    /// endpoint still answered has nothing to do with it.
+    public mutating func checkFailed(at moment: Moment, lastAnswer: Moment?) {
+        for direction in directions {
+            guard var lane = lanes[direction] else { continue }
+            defer { lanes[direction] = lane }
+            if let result = lane.recovery?.result {
+                Self.add(result, to: &log)
+                lane.recovery = nil
+            }
+            if lane.recovery != nil {
+                lane.recovery?.answered = nil
+                continue
+            }
+            guard let lastAnswer, lane.isArmed else { continue }
+            let wasActive = lane.lowSince.map { $0.uptime >= lastAnswer.uptime - Self.window } ?? (lane.activeSince != nil)
+            if wasActive { lane.recovery = Recovery(failed: moment) }
+        }
+    }
+
+    public mutating func checkAnswered(at moment: Moment) {
+        for direction in directions where lanes[direction]?.recovery?.answered == nil {
+            lanes[direction]?.recovery?.answered = moment
+            lanes[direction]?.recovery?.bytes = 0
+            lanes[direction]?.recovery?.activity = 0
+        }
+    }
+
+    /// The endpoint responds again, and it isn't clear yet whether activity follows.
+    func isRecovering(_ direction: TransferDirection) -> Bool {
+        lanes[direction]?.recovery.map { $0.answered != nil && $0.result == nil } ?? false
+    }
+
+    private mutating func noteRecovery(_ lane: inout Lane, _ direction: TransferDirection, bytes: UInt64, isActive: Bool,
+                                       length: TimeInterval, at moment: Moment) -> Alert? {
+        guard var recovery = lane.recovery, let answered = recovery.answered,
+              moment.uptime - length >= answered.uptime - 1 else { return nil }
+        recovery.bytes += bytes
+        recovery.activity = isActive ? recovery.activity + length : max(0, recovery.activity - length)
+        lane.recovery = recovery
+        let elapsed = moment.uptime - answered.uptime
+        if recovery.activity >= Self.sustained {
+            if var result = recovery.result {
+                result.resumed = true
+                Self.add(result, to: &log)
+            }
+            lane.recovery = nil
+            return nil
+        }
+        if recovery.result != nil {
+            if !isActive {
+                lane.recovery?.result?.end = moment.date
+                lane.recovery?.result?.duration = elapsed
+            }
+            return nil
+        }
+        guard elapsed >= inactivity else { return nil }
+        guard Double(recovery.bytes) < threshold * elapsed else {
+            lane.recovery = nil
+            return nil
+        }
+        let result = TransferRecovery(direction: direction, firstFailure: recovery.failed.date, response: answered.date, end: moment.date, duration: elapsed)
+        lane.recovery?.result = result
+        return .stillLow(result)
     }
 
     private func noteQuiet(_ lane: inout Lane, bytes: UInt64, isActive: Bool, length: TimeInterval, at moment: Moment) {
@@ -254,7 +356,13 @@ public struct TransferWatch: Equatable, Sendable {
             lanes[direction]?.activity = 0
             if let period = lanes[direction]?.period { Self.add(period, to: &log) }
             lanes[direction]?.period = nil
+            if let result = lanes[direction]?.recovery?.result { Self.add(result, to: &log) }
+            lanes[direction]?.recovery = nil
         }
+    }
+
+    private static func add(_ recovery: TransferRecovery, to log: inout TransferWatchLog) {
+        log.recoveries = Array(((log.recoveries ?? []) + [recovery]).suffix(TransferWatchLog.maximumPeriods))
     }
 
     private static func add(_ period: LowActivityPeriod, to log: inout TransferWatchLog) {
@@ -316,6 +424,17 @@ public enum TransferWatchDisplay {
         var body = "Since \(time(period.start)), about \(ConnectivityDisplay.duration(period.duration)). This is all traffic of this Mac, so it doesn't show whether a transfer finished or stopped."
         if let context = context(period) { body += " \(context)." }
         return ("\(period.direction.title) activity below \(thresholdKB) KB/s", body)
+    }
+
+    public static func stillLow(_ r: TransferRecovery, thresholdKB: Int, time: (Date) -> String = clock) -> (title: String, body: String) {
+        ("\(r.direction.title) activity still low", sequence(r, time: time)
+            + " Low is below \(thresholdKB) KB/s on average for the whole Mac, so it doesn't show whether a transfer failed or finished.")
+    }
+
+    /// "Endpoint responded again at 3:22. Upload activity remained low for the following 10 min."
+    public static func sequence(_ r: TransferRecovery, time: (Date) -> String = clock) -> String {
+        "Endpoint responded again at \(time(r.response)). \(r.direction.title) activity remained low for the following \(ConnectivityDisplay.duration(r.duration))"
+            + (r.resumed ? ", then resumed." : ".")
     }
 
     public static func resumed(_ direction: TransferDirection, thresholdKB: Int) -> (title: String, body: String) {

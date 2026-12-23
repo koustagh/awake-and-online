@@ -58,10 +58,20 @@ public struct SessionIssue: Equatable, Sendable, Identifiable {
         for gap in s.connectivityLog?.gaps ?? [] where gap.cause == .unknown {
             add(.gap, timeline.offset(of: gap.start), timeline.offset(of: gap.end), true, "Monitoring gap, cause unknown")
         }
+        var recoveries = s.transferWatch?.recoveries ?? []
         for period in s.transferWatch?.periods ?? [] {
             // Auto-Stop waited for this one.
             if s.endedBecauseOfLowActivity, !period.resumed, abs(s.end.timeIntervalSince(period.end)) < 60 { continue }
-            add(.lowActivity, timeline.offset(of: period.start), timeline.offset(of: period.end), period.resumed, "\(period.direction.title) activity fell")
+            var title = "\(period.direction.title) activity fell"
+            // The same silence, not a second observation.
+            if let n = recoveries.firstIndex(where: { $0.direction == period.direction && $0.end >= period.start && $0.response <= period.end }) {
+                recoveries.remove(at: n)
+                title = "\(period.direction.title) activity stayed low after the endpoint responded"
+            }
+            add(.lowActivity, timeline.offset(of: period.start), timeline.offset(of: period.end), period.resumed, title)
+        }
+        for r in recoveries {
+            add(.lowActivity, timeline.offset(of: r.response), timeline.offset(of: r.end), r.resumed, "\(r.direction.title) activity stayed low after the endpoint responded")
         }
         if let end = s.automaticEnd, end.kind == .lowBattery { add(.lowBattery, timeline.length, timeline.length, false, end.title) }
         if s.isIncomplete == true { add(.endedUnexpectedly, timeline.length, timeline.length, false, "Ended unexpectedly") }

@@ -197,6 +197,7 @@ public struct StatisticsReport {
                 lines.append("- " + ([TransferWatchDisplay.title(period, time: iso.string), TransferWatchDisplay.context(period)] as [String?])
                     .compactMap(\.self).joined(separator: ". "))
             }
+            for recovery in watch.summary.recoveries ?? [] { lines.append("- " + TransferWatchDisplay.sequence(recovery, time: iso.string)) }
         }
 
         let listed = n.sortedInterfaces.filter { $0.kind != .loopback }

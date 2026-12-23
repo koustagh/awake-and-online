@@ -34,13 +34,15 @@ public struct TimelineEvent: Equatable, Sendable {
         case extended
         /// Since 1.1.0. The first two mean that Auto-Stop or battery protection ended the session.
         case autoStopped, batteryStopped, powerConnected, powerDisconnected, batteryLow
+        /// Since 1.1.0. Activity stayed low after the endpoint responded again; the detail says for how long.
+        case uploadStillLow, downloadStillLow
 
         /// Found at the next check or from an average, so the time is approximate.
         /// The rest are times at which macOS or the user told the app.
         public var isEstimated: Bool {
             switch self {
             case .endpointLost, .endpointBack, .httpErrors, .httpOK, .uploadStart, .uploadLow, .uploadActive,
-                 .downloadStart, .downloadLow, .downloadActive: true
+                 .downloadStart, .downloadLow, .downloadActive, .uploadStillLow, .downloadStillLow: true
             default: false
             }
         }

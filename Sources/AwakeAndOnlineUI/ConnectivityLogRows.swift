@@ -104,6 +104,9 @@ struct TransferWatchRows: View {
         ForEach(Array(log.periods.enumerated()), id: \.offset) { _, period in
             LogRow(title: TransferWatchDisplay.title(period), details: TransferWatchDisplay.context(period).map { [$0] } ?? [])
         }
+        ForEach(Array((log.recoveries ?? []).enumerated()), id: \.offset) { _, recovery in
+            LogRow(title: TransferWatchDisplay.sequence(recovery), details: [])
+        }
         if log.periodCount > log.periods.count { Footnote("The \(log.periods.count) longest of \(log.periodCount) are listed.") }
     }
 }

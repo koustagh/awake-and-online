@@ -147,6 +147,8 @@ public extension TimelineEvent {
         case .clockChanged: "Clock changed; times here count from the start"
         case .extended: "Session extended" + (detail.map { " by \($0)" } ?? "")
         case .autoStopped: "Session ended after low activity"
+        case .uploadStillLow, .downloadStillLow:
+            (kind == .uploadStillLow ? "Upload" : "Download") + " activity still low" + (detail.map { " \($0) after the endpoint responded" } ?? "")
         case .batteryStopped: "Session ended at low battery"
         case .powerConnected: "Power adapter connected"
         case .powerDisconnected: "Power adapter disconnected"
@@ -167,7 +169,7 @@ public extension TimelineEvent {
         case .endpointBack, .httpOK: "checkmark.circle"
         case .uploadStart, .uploadActive: "arrow.up"
         case .downloadStart, .downloadActive: "arrow.down"
-        case .uploadLow, .downloadLow: "chart.line.downtrend.xyaxis"
+        case .uploadLow, .downloadLow, .uploadStillLow, .downloadStillLow: "chart.line.downtrend.xyaxis"
         case .moduleOn, .moduleOff: "switch.2"
         case .clockChanged: "clock.arrow.2.circlepath"
         case .extended: "plus.circle"

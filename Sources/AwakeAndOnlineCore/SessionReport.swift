@@ -131,6 +131,10 @@ public struct SessionReport: Equatable, Sendable {
             return text.isEmpty ? nil : text
         }
         let serious = findings.filter { $0.tone.rawValue >= Tone.attention.rawValue }.map(\.kind)
+        if let r = s.transferWatch?.recoveries?.last, Set(serious).isSubset(of: [.unreachable, .lowActivity]) {
+            let unanswered = findings.first { $0.kind == .unreachable }.map { "\($0.title)." }
+            return (TransferWatchDisplay.sequence(r, time: time), join(awake, unanswered), short.1)
+        }
         if let log, log.interruptionCount == 1, let i = log.interruptions.first {
             if i.failedChecks == 1, serious == [.unreachable] {
                 let ok = s.checksSucceeded, isFirst = i.lastResponseBefore == nil && log.gapCount == 0
@@ -230,6 +234,11 @@ public struct SessionReport: Equatable, Sendable {
         }
         for direction in s.transferWatch?.directions ?? [] {
             guard let watch = s.transferWatch else { break }
+            if let r = watch.recoveries?.last(where: { $0.direction == direction }) {
+                add(.lowActivity, .attention, "\(direction.title) activity stayed low after the endpoint responded again",
+                    TransferWatchDisplay.sequence(r, time: time) + " The first check without a response was at \(time(r.firstFailure)). Low is below \(watch.thresholdKB) KB/s on average for the whole Mac.")
+                continue
+            }
             let result = TransferWatchDisplay.result(watch, direction, end: s.end, isRunning: isRunning, time: time)
             switch result.kind {
             // The reason why the session ended isn't a second thing to look at.
@@ -362,7 +371,7 @@ public struct SessionReport: Equatable, Sendable {
         switch kind {
         case .networkLost, .endpointLost: (.attention, 4)
         case .sleep, .httpErrors: (.attention, 3)
-        case .uploadLow, .downloadLow: (.attention, 3)
+        case .uploadLow, .downloadLow, .uploadStillLow, .downloadStillLow: (.attention, 3)
         case .uploadActive, .downloadActive, .networkBack, .endpointBack, .httpOK, .wake: (.good, 2)
         case .batteryLow: (.attention, 3)
         case .uploadStart, .downloadStart, .userAway, .powerConnected, .powerDisconnected: (.neutral, 2)
