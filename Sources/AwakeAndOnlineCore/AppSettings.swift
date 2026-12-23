@@ -40,6 +40,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var transferWatchDownload = false
     public var transferWatchThresholdKB = 50
     public var transferWatchMinutes = 5
+    /// Off by default: ends the session once every watched direction has been below the threshold for this long.
+    public var autoStopEnabled = false
+    public var autoStopMinutes = 15
 
     /// Name of the next session; empty = none. Each preset remembers its own.
     public var sessionName = ""
@@ -86,6 +89,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         load(.transferWatchDownload, &transferWatchDownload)
         load(.transferWatchThresholdKB, &transferWatchThresholdKB)
         load(.transferWatchMinutes, &transferWatchMinutes)
+        load(.autoStopEnabled, &autoStopEnabled)
+        load(.autoStopMinutes, &autoStopMinutes)
         load(.keepDisplayAwake, &keepDisplayAwake)
         load(.durationPreset, &durationPreset)
         load(.customDurationMinutes, &customDurationMinutes)
@@ -108,13 +113,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let transferDurationRange: ClosedRange<Double> = 5...600
     public static let transferWatchThresholdRange: ClosedRange<Int> = 1...100_000
     public static let transferWatchMinutesRange: ClosedRange<Int> = 1...120
+    /// A few minutes at least: a short pause must never end a session.
+    public static let autoStopMinutesRange: ClosedRange<Int> = 5...240
     public static let customDurationRange: ClosedRange<Int> = 1...1440
 
     public enum ValidationError: Error, Equatable, Sendable {
         case endpointMissing, endpointInvalid, endpointNotHTTPS
         case probeIntervalOutOfRange, timeoutOutOfRange, timeoutExceedsInterval, bodyLimitOutOfRange
         case jiggleDistanceOutOfRange, jiggleIntervalOutOfRange
-        case transferWatchThresholdOutOfRange, transferWatchMinutesOutOfRange
+        case transferWatchThresholdOutOfRange, transferWatchMinutesOutOfRange, autoStopMinutesOutOfRange
         case monitorIntervalOutOfRange, customDurationOutOfRange, scheduleInvalid
         case transferEndpointMissing, transferEndpointIsPreset
         case transferResponseLimitOutOfRange, transferBudgetOutOfRange, transferDurationOutOfRange
@@ -133,6 +140,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             case .monitorIntervalOutOfRange: "Sampling interval must be 1–60 seconds."
             case .transferWatchThresholdOutOfRange: "Low activity threshold must be 1–100000 KB/s."
             case .transferWatchMinutesOutOfRange: "Inactivity time must be 1–120 minutes."
+            case .autoStopMinutesOutOfRange: "Quiet time before the session ends must be 5–240 minutes."
             case .customDurationOutOfRange: "Choose a duration from 1 minute to 24 hours."
             case .scheduleInvalid: "Select at least one weekday and different start and stop times."
             case .transferEndpointMissing: "Configure a Transfer Test endpoint in Settings."
@@ -172,8 +180,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public var transferWatchValidationError: ValidationError? {
         if !Self.transferWatchThresholdRange.contains(transferWatchThresholdKB) { return .transferWatchThresholdOutOfRange }
-        return Self.transferWatchMinutesRange.contains(transferWatchMinutes) ? nil : .transferWatchMinutesOutOfRange
+        if !Self.transferWatchMinutesRange.contains(transferWatchMinutes) { return .transferWatchMinutesOutOfRange }
+        return autoStopEnabled && !Self.autoStopMinutesRange.contains(autoStopMinutes) ? .autoStopMinutesOutOfRange : nil
     }
+
+    /// Auto-Stop has something to work with: a watched direction and the Network Monitor.
+    public var isAutoStopActive: Bool { autoStopEnabled && networkMonitorEnabled && !watchedDirections.isEmpty }
 
     public var transferValidationError: ValidationError? {
         let text = transferEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)

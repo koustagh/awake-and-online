@@ -186,6 +186,129 @@ private final class World: InterfaceCounterReading, @unchecked Sendable {
         return c
     }
 
+    // MARK: Auto-Stop
+
+    private func autoStop(_ s: inout AppSettings) {
+        s.autoStopEnabled = true
+        s.autoStopMinutes = 10
+    }
+
+    /// Lets time pass until the session has ended or `duration` is over.
+    private func passUntilStopped(_ c: SessionController, _ duration: TimeInterval, up: UInt64) async {
+        world.plan(duration, up: up)
+        await until { world.isDone || c.state == .stopped }
+    }
+
+    @Test func endsAfterSustainedLowActivityAndSaysWhy() async throws {
+        let c = controller { autoStop(&$0) }
+        c.start()
+        await pass(300, up: 1_000_000)
+        await passUntilStopped(c, 3_000, up: 100)
+        #expect(c.state == .stopped)
+        let s = try #require(c.history.first)
+        #expect(abs(s.duration - 900) <= 15 && s.endReason == .manual && s.automaticEnd?.kind == .lowActivity)
+        #expect(s.timeline?.events.last?.kind == .autoStopped)
+        #expect(notifier.posts == ["Upload activity below 50 KB/s", "Session: ended after low activity"])
+        let report = SessionReport(s)
+        #expect(report.headline == "Ended after low activity." && report.issues.isEmpty)
+        #expect(report.entries.last?.detail?.contains("doesn't show whether a transfer finished") == true)
+        #expect(HistoryCSV.export([s]).contains("lowActivity"))
+        await settle(50)
+        #expect(c.state == .stopped)                                 // never started again
+    }
+
+    @Test func autoStopIsOffByDefaultAndNeedsActivityFirst() async {
+        let off = controller()
+        off.start()
+        await pass(300, up: 1_000_000)
+        await pass(8_000, up: 0)
+        #expect(off.state == .running)
+        off.stop()
+        let c = controller { autoStop(&$0) }
+        c.start()
+        await pass(8_000, up: 100)
+        #expect(c.state == .running && c.autoStopCountdown == nil)
+        c.stop()
+    }
+
+    @Test func pausesAndChunksDoNotEndASession() async {
+        let c = controller { autoStop(&$0); $0.autoStopMinutes = 5 }
+        c.start()
+        await pass(120, up: 1_000_000)
+        for _ in 0..<20 { await pass(240, up: 0); await pass(30, up: 1_000_000) }   // pauses
+        for _ in 0..<60 { await pass(40, up: 0); await pass(20, up: 900_000) }      // chunks
+        #expect(c.state == .running)
+        c.stop()
+    }
+
+    @Test func aShortBurstOfAnotherAppDoesNotKeepItRunning() async {
+        let c = controller { autoStop(&$0) }
+        c.start()
+        await pass(120, up: 1_000_000)
+        await pass(400, up: 0)
+        await pass(10, up: 200_000)
+        await passUntilStopped(c, 260, up: 0)
+        #expect(c.state == .stopped)
+    }
+
+    @Test func sleepAndALostNetworkStartTheQuietTimeAgain() async {
+        let c = controller { autoStop(&$0) }
+        c.networkPathChanged(PathSummary(status: "online", interfaces: []))
+        c.start()
+        await pass(120, up: 1_000_000)
+        await pass(500, up: 0)
+        c.suspend(.systemSleep)
+        world.skip(20_000)
+        c.resume(.systemSleep)
+        await pass(500, up: 0)
+        #expect(c.state == .running)
+        c.networkPathChanged(PathSummary(status: "offline", interfaces: []))
+        await pass(5_000, up: 0)
+        #expect(c.state == .running)
+        c.networkPathChanged(PathSummary(status: "online", interfaces: []))
+        await pass(500, up: 0)
+        #expect(c.state == .running)
+        await passUntilStopped(c, 200, up: 0)
+        #expect(c.state == .stopped)
+    }
+
+    @Test func aSilentEndpointIsNotAFinishedTransfer() async {
+        let c = controller(prober: FakeProber(outcome: .timedOut)) { autoStop(&$0); $0.probeEnabled = true }
+        c.start()
+        await pass(120, up: 1_000_000)
+        await until { c.statistics.failureCount > 0 }
+        await pass(5_000, up: 0)
+        #expect(c.state == .running)
+        c.stop()
+    }
+
+    @Test func bothDirectionsHaveToBeQuiet() {
+        var f = Feed(up: true, down: true)
+        _ = f.run(300, up: 900, down: 900)
+        _ = f.run(1_200, up: 0, down: 900)
+        #expect(f.watch.quiet(at: at(f.time)) == nil)
+        _ = f.run(600)
+        #expect(f.watch.quiet(at: at(f.time)).map { abs($0.uptime - 2_000) <= 10 } == true)
+        // One direction that was never busy doesn't hold the session.
+        var only = Feed(up: true, down: true)
+        _ = only.run(300, up: 900, down: 1)
+        _ = only.run(600)
+        #expect(only.watch.quiet(at: at(only.time)) != nil)
+    }
+
+    @Test func olderFilesAndNewerReasonsStayReadable() throws {
+        func decode(_ text: String) throws -> AutomaticEnd { try JSONDecoder().decode(AutomaticEnd.self, from: Data(text.utf8)) }
+        #expect(try decode(#"{"kind":"somethingNew"}"#).kind == .other && decode("[]").kind == .other)
+        let end = AutomaticEnd.lowActivity([.upload, .download], thresholdKB: 50, minutes: 15)
+        #expect(try JSONDecoder().decode(AutomaticEnd.self, from: JSONEncoder().encode(end)) == end)
+        #expect(end.explanation == "Upload and download activity of this Mac stayed below 50 KB/s on average for 15 min. It doesn't show whether a transfer finished.")
+        var s = AppSettings()
+        s.transferWatchUpload = true
+        s.autoStopEnabled = true
+        s.autoStopMinutes = 1
+        #expect(s.validationError == .autoStopMinutesOutOfRange && !s.isAutoStopActive)
+    }
+
     private func pass(_ duration: TimeInterval, up: UInt64) async {
         world.plan(duration, up: up)
         await until { world.isDone }

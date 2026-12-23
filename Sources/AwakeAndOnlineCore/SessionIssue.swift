@@ -59,6 +59,8 @@ public struct SessionIssue: Equatable, Sendable, Identifiable {
             add(.gap, timeline.offset(of: gap.start), timeline.offset(of: gap.end), true, "Monitoring gap, cause unknown")
         }
         for period in s.transferWatch?.periods ?? [] {
+            // Auto-Stop waited for this one.
+            if s.endedBecauseOfLowActivity, !period.resumed, abs(s.end.timeIntervalSince(period.end)) < 60 { continue }
             add(.lowActivity, timeline.offset(of: period.start), timeline.offset(of: period.end), period.resumed, "\(period.direction.title) activity fell")
         }
         if s.isIncomplete == true { add(.endedUnexpectedly, timeline.length, timeline.length, false, "Ended unexpectedly") }

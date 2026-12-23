@@ -8,7 +8,7 @@ public struct SessionReport: Equatable, Sendable {
     public enum Tone: Int, Sendable { case good, neutral, attention, problem }
 
     public enum Kind: String, Sendable {
-        case endedUnexpectedly, noNetwork, unreachable, httpErrors, slept, otherUser, notRecorded, checksOff
+        case endedUnexpectedly, endedAutomatically, noNetwork, unreachable, httpErrors, slept, otherUser, notRecorded, checksOff
         case lowActivity, noActivity, mouseStill, nothingUnusual, totalsOnly
     }
 
@@ -186,6 +186,7 @@ public struct SessionReport: Equatable, Sendable {
             add(.endedUnexpectedly, .problem, "Ended unexpectedly",
                 "The app closed without stopping this session, for example after a crash, a restart or an empty battery. What happened after \(time(s.end)) is not known.")
         }
+        if let end = s.automaticEnd { add(.endedAutomatically, .neutral, end.title, end.explanation) }
         if let offline = total?.offline, offline >= 1 {
             add(.noNetwork, .problem, "No network connection for \(length(Double(offline)))",
                 "macOS reported that this Mac had no network, such as Wi-Fi or a cable.")
@@ -231,6 +232,8 @@ public struct SessionReport: Equatable, Sendable {
             guard let watch = s.transferWatch else { break }
             let result = TransferWatchDisplay.result(watch, direction, end: s.end, isRunning: isRunning, time: time)
             switch result.kind {
+            // The reason why the session ended isn't a second thing to look at.
+            case .low where s.endedBecauseOfLowActivity && watch.periods.filter { $0.direction == direction }.count == 1: break
             case .low: add(.lowActivity, .attention, result.title, result.detail)
             case .notActive: add(.noActivity, .neutral, result.title, result.detail)
             case .steady, .unknown: break
@@ -298,7 +301,8 @@ public struct SessionReport: Equatable, Sendable {
             }
         }
         func isListed(_ event: TimelineEvent) -> Bool {
-            periods.contains { i in
+            // The last line says it, with the reason.
+            event.kind == .autoStopped || periods.contains { i in
                 event.kind == .endpointLost ? (timeline.offset(of: i.firstFailure) - 1...timeline.offset(of: i.lastFailure) + 1).contains(event.offset)
                     : event.kind == .endpointBack && i.nextResponse.map { abs(timeline.offset(of: $0) - event.offset) < 2 } == true
             }
@@ -342,7 +346,8 @@ public struct SessionReport: Equatable, Sendable {
                             symbol: "play.circle", tone: .neutral), 9), at: 0)
         if !isRunning {
             let lost = s.isIncomplete == true
-            add(nil, time(s.end), lost ? "Last saved state" : "Session ended", lost ? "What happened after it is not known" : s.endReason.title,
+            add(nil, time(s.end), lost ? "Last saved state" : s.automaticEnd?.title ?? "Session ended",
+                lost ? "What happened after it is not known" : s.automaticEnd?.explanation ?? s.endReason.title,
                 lost ? "exclamationmark.triangle" : "stop.circle", lost ? .problem : .neutral, 9)
         }
         let entries = lines.enumerated().map { n, line in
@@ -360,7 +365,7 @@ public struct SessionReport: Equatable, Sendable {
         case .uploadLow, .downloadLow: (.attention, 3)
         case .uploadActive, .downloadActive, .networkBack, .endpointBack, .httpOK, .wake: (.good, 2)
         case .uploadStart, .downloadStart, .userAway: (.neutral, 2)
-        case .moduleOn, .moduleOff, .clockChanged, .userBack, .extended: (.neutral, 1)
+        case .moduleOn, .moduleOff, .clockChanged, .userBack, .extended, .autoStopped: (.neutral, 1)
         case .networkChanged, .other: (.neutral, 0)
         }
     }

@@ -42,6 +42,10 @@ public struct SessionSummary: Codable, Equatable, Identifiable, Sendable {
     /// Since 1.0.0. When the display first turned off and for how long in total; nil when it stayed on.
     public var displayOffAt: Date?
     public var displayOffDuration: TimeInterval?
+    /// Since 1.1.0. Set when the app ended the session by itself; `endReason` is then `manual`.
+    public var automaticEnd: AutomaticEnd?
+
+    var endedBecauseOfLowActivity: Bool { automaticEnd?.kind == .lowActivity }
 
     /// The name, or the preset it was started with.
     public var title: String {
@@ -141,7 +145,7 @@ public enum HistoryCSV {
             let fields: [String] = [
                 iso.string(from: e.start), iso.string(from: e.end),
                 "\(Int(e.duration.rounded()))", "\(Int(e.activeDuration.rounded()))",
-                e.origin.rawValue, e.isIncomplete == true ? "incomplete" : e.endReason.rawValue, e.modules.joined(separator: ";"),
+                e.origin.rawValue, e.isIncomplete == true ? "incomplete" : e.automaticEnd?.kind.rawValue ?? e.endReason.rawValue, e.modules.joined(separator: ";"),
                 "\(e.checksSucceeded)", "\(e.checksFailed)", "\(e.checksCancelled)",
                 e.availability.map { String(format: "%.1f", $0 * 100) } ?? "",
                 e.averageResponseTime.map { "\(Int(($0 * 1000).rounded()))" } ?? "",

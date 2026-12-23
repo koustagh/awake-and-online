@@ -97,7 +97,7 @@ public struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Footnote("A check without a response and the next response (once each), Transfer Watch (low activity at most every 30 minutes) and timed session completed. macOS asks for permission when you turn this on.")
+            Footnote("A check without a response and the next response (once each), Transfer Watch (low activity at most every 30 minutes) timed session completed, and a session that ended by itself. macOS asks for permission when you turn this on.")
         }
         Section {
             Toggle("Show connection problems", isOn: $controller.settings.menuBarShowsProblems)
@@ -198,6 +198,10 @@ public struct SettingsView: View {
             if !controller.settings.watchedDirections.isEmpty {
                 TextField("Low below (KB/s)", value: $controller.settings.transferWatchThresholdKB, format: .number)
                 TextField("For (minutes)", value: $controller.settings.transferWatchMinutes, format: .number)
+                Toggle("End the session when activity stays low", isOn: $controller.settings.autoStopEnabled)
+                if controller.settings.autoStopEnabled {
+                    TextField("End after (minutes)", value: $controller.settings.autoStopMinutes, format: .number)
+                }
                 if let error = controller.settings.transferWatchValidationError { ErrorText(error.message) }
                 if !controller.settings.networkMonitorEnabled { ErrorText("Transfer Watch needs Network Monitor, which is off.") }
                 if !controller.settings.notificationsEnabled {
@@ -209,7 +213,7 @@ public struct SettingsView: View {
         } header: {
             Text("Transfer Watch")
         } footer: {
-            Footnote("Tells you when activity stops after at least a minute above this rate, and when it resumes. Never stops a session. " + TransferWatchDisplay.footnote)
+            Footnote("Tells you when activity stops after at least a minute above this rate, and when it resumes. " + autoStopNote + TransferWatchDisplay.footnote)
         }
         Section {
             TextField("Test endpoint", text: $controller.settings.transferEndpoint, prompt: Text("https://your-server.example/testfile"))
@@ -224,6 +228,11 @@ public struct SettingsView: View {
         } footer: {
             Footnote("Run manually from Session Report › Diagnostics. Use only an endpoint you are authorized to test. Requests run one at a time and stop at the data budget or duration. Uses the Connectivity timeout.")
         }
+    }
+
+    private var autoStopNote: String {
+        guard controller.settings.autoStopEnabled, !controller.settings.watchedDirections.isEmpty else { return "" }
+        return "The session ends only if every watched direction stays low on average for that time. Sleep, missing measurements, a lost network and an endpoint that doesn't respond start the time again. "
     }
 
     // MARK: About

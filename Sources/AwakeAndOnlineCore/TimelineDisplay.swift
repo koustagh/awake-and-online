@@ -146,6 +146,7 @@ public extension TimelineEvent {
         case .downloadStart: "Download activity started"
         case .clockChanged: "Clock changed; times here count from the start"
         case .extended: "Session extended" + (detail.map { " by \($0)" } ?? "")
+        case .autoStopped: "Session ended after low activity"
         case .other: "Other event"
         }
     }
@@ -166,6 +167,7 @@ public extension TimelineEvent {
         case .moduleOn, .moduleOff: "switch.2"
         case .clockChanged: "clock.arrow.2.circlepath"
         case .extended: "plus.circle"
+        case .autoStopped: "stop.circle"
         case .other: "circle"
         }
     }

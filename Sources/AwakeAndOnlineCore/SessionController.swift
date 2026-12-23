@@ -119,6 +119,9 @@ public final class SessionController {
     @ObservationIgnored private let notifier: (any Notifying)?
     @ObservationIgnored private var alerts = ConnectivityAlerts()
     @ObservationIgnored private var modulesUsed: Set<String> = []
+    @ObservationIgnored private var automaticEnd: AutomaticEnd?
+    /// Uptime of the latest check in this session that got a response.
+    @ObservationIgnored private var lastAnswer: TimeInterval?
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var scheduleTask: Task<Void, Never>?
 
@@ -176,6 +179,8 @@ public final class SessionController {
         sessionName = SessionName.clean(settings.sessionName)
         sessionPreset = settings.preset
         modulesUsed = []
+        automaticEnd = nil
+        lastAnswer = nil
         endsAt = origin == .manual ? settings.sessionEnd(from: date, calendar: calendar) : nil
         state = suspendReasons.isEmpty ? .running : .suspended
         if state == .suspended { statistics.paused.begin(at: date) }
@@ -188,9 +193,14 @@ public final class SessionController {
         return true
     }
 
-    public func stop(reason: SessionEndReason = .manual) {
+    public func stop(reason: SessionEndReason = .manual) { end(reason) }
+
+    /// `automatic` says why the app ends the session by itself.
+    private func end(_ reason: SessionEndReason, automatic: AutomaticEnd? = nil) {
         guard state != .stopped else { return }
         let date = now()
+        automaticEnd = automatic
+        if automatic?.kind == .lowActivity { recorder?.event(.autoStopped, at: moment()) }
         state = .stopped
         startedAt = nil
         endsAt = nil
@@ -205,6 +215,8 @@ public final class SessionController {
         saveSummary(reason: reason, at: date)
         if reason == .timerExpired, let summary = lastSummary {
             notify("\(summary.title) completed", SessionReport.headline(summary).text)
+        } else if let automatic, let summary = lastSummary {
+            notify("\(summary.title): \(automatic.title.lowercasedFirst)", automatic.explanation)
         }
     }
 
@@ -358,7 +370,7 @@ public final class SessionController {
             networkChanges: s.networkChanges, connectivityLog: connectivityLog, timeline: timeline?.compacted(),
             transferWatch: transferWatch?.summary, name: sessionName, preset: sessionPreset.rawValue,
             mouse: modulesUsed.contains("Mouse Jiggler") ? s.mouse : nil,
-            displayOffAt: s.displayOffAt, displayOffDuration: s.displayOffAt == nil ? nil : s.displayOff.total(at: date))
+            displayOffAt: s.displayOffAt, displayOffDuration: s.displayOffAt == nil ? nil : s.displayOff.total(at: date), automaticEnd: automaticEnd)
     }
 
     private func saveCheckpoint() {
@@ -628,6 +640,7 @@ public final class SessionController {
             if let sample = network.lastSample {
                 recorder?.traffic(sample, every: interval, at: moment())
                 watchTransfer(sample, every: interval)
+                checkAutoStop()
             } else if network.lastSampleAt == nil {
                 transferWatch?.interrupt()  // a failed read
             }
@@ -635,7 +648,7 @@ public final class SessionController {
         }
     }
 
-    /// Transfer Watch only reports: it never stops the session and never sends anything.
+    /// Transfer Watch reports and never sends anything. Only `checkAutoStop` may end the session.
     private func watchTransfer(_ sample: TrafficSample, every interval: TimeInterval) {
         guard transferWatch != nil else { return }
         guard sample.isTimely(every: interval) else {
@@ -657,6 +670,26 @@ public final class SessionController {
                 notify(text.title, text.body)
             }
         }
+    }
+
+    /// Seconds until Auto-Stop would end the session if activity stays low; nil while it isn't low.
+    public var autoStopCountdown: TimeInterval? {
+        guard state == .running, isMonitoring, settings.isAutoStopActive, let since = transferWatch?.quiet(at: moment()) else { return nil }
+        return max(0, Double(settings.autoStopMinutes) * 60 - (uptime() - since.uptime))
+    }
+
+    /// Auto-Stop: ends the session once every watched direction has been quiet for long enough.
+    /// Silence that something else may explain never counts: without a network, while the endpoint
+    /// doesn't respond, or before a check has confirmed that it does.
+    private func checkAutoStop() {
+        guard state == .running, settings.isAutoStopActive, let watch = transferWatch else { return }
+        if lastPath?.hasNetwork == false || settings.probeEnabled && statistics.lastReachable == false {
+            transferWatch?.restartQuiet()
+            return
+        }
+        guard let since = watch.quiet(at: moment()), uptime() - since.uptime >= Double(settings.autoStopMinutes) * 60 else { return }
+        if settings.probeEnabled, (lastAnswer ?? -.infinity) < since.uptime { return }
+        end(.manual, automatic: .lowActivity(watch.directions, thresholdKB: watch.thresholdKB, minutes: settings.autoStopMinutes))
     }
 
     private func noteLowActivity(_ direction: TransferDirection) {
@@ -736,6 +769,7 @@ public final class SessionController {
                                                  interfaces: InterfaceInventory.current())
         statistics.record(result, classification: classification)
         if result.outcome != .cancelled {
+            if result.isReachable { lastAnswer = uptime() } else { transferWatch?.restartQuiet() }
             statistics.timeline.record(reachable: result.isReachable, hasNetwork: lastPath?.hasNetwork, failure: result.failure,
                                        duration: result.duration, at: moment())
             recorder?.check(reachable: result.isReachable, succeeded: result.outcome.isSuccess, status: result.httpStatus,

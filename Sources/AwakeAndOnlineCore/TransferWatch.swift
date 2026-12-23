@@ -56,7 +56,7 @@ public struct TransferWatchLog: Codable, Equatable, Sendable {
 }
 
 /// Watches the Network Monitor's samples for activity that stops. Pure: no timer, no reads,
-/// no traffic of its own, and it never ends a session.
+/// no traffic of its own. It never ends a session itself; `quiet` is what Auto-Stop decides on.
 ///
 /// - Rates are judged over windows of about 10 s, so a short pause between two chunks is not low.
 /// - A direction is armed only by sustained activity: 60 s above the threshold, where time
@@ -64,6 +64,9 @@ public struct TransferWatchLog: Codable, Equatable, Sendable {
 /// - It is low after the whole inactivity time below the threshold without a break.
 ///   There is one alert, and the next only after sustained activity again.
 /// - Time that wasn't measured is never low: it restarts the inactivity time.
+/// - Auto-Stop is stricter than a notification. A direction is quiet while its average since it
+///   became quiet stays below the threshold, so a transfer in chunks isn't, and a short burst of
+///   another app doesn't start the time again.
 public struct TransferWatch: Equatable, Sendable {
     public enum Alert: Equatable, Sendable {
         /// Sustained activity for the first time in the session.
@@ -94,6 +97,10 @@ public struct TransferWatch: Equatable, Sendable {
         /// The one still going on.
         var period: LowActivityPeriod?
         var rate: Double?
+        /// For Auto-Stop: since when the average has been below the threshold.
+        var quietSince: Moment?
+        var quietBytes: UInt64 = 0
+        var lastActive: Moment?
     }
 
     public let thresholdKB: Int
@@ -147,8 +154,39 @@ public struct TransferWatch: Equatable, Sendable {
             let rate = Double(lane.bytes) / length
             lane.bytes = 0
             lane.rate = rate
+            noteQuiet(&lane, bytes: UInt64((rate * length).rounded()), isActive: rate >= threshold, length: length, at: moment)
             return evaluate(&lane, direction, isActive: rate >= threshold, length: length, at: moment)
         }
+    }
+
+    private func noteQuiet(_ lane: inout Lane, bytes: UInt64, isActive: Bool, length: TimeInterval, at moment: Moment) {
+        if isActive { lane.lastActive = moment }
+        if let since = lane.quietSince {
+            lane.quietBytes += bytes
+            if Double(lane.quietBytes) >= threshold * (moment.uptime - since.uptime) { lane.quietSince = nil }
+        } else if !isActive {
+            lane.quietSince = moment.earlier(by: length)
+            lane.quietBytes = bytes
+        }
+    }
+
+    /// Since when every watched direction has been quiet, after sustained activity in at least one
+    /// of them. nil while there is nothing to say, and for a minute after any activity: something
+    /// may just be starting again.
+    public func quiet(at moment: Moment) -> Moment? {
+        guard lanes.values.contains(where: \.isArmed) else { return nil }
+        var latest: Moment?
+        for lane in lanes.values {
+            guard let since = lane.quietSince else { return nil }
+            if let active = lane.lastActive, moment.uptime - active.uptime < Self.sustained { return nil }
+            if since.uptime > latest?.uptime ?? -.infinity { latest = since }
+        }
+        return latest
+    }
+
+    /// Something else explains the silence, such as a lost network: the quiet time starts again.
+    public mutating func restartQuiet() {
+        for direction in directions { lanes[direction]?.quietSince = nil }
     }
 
     private mutating func evaluate(_ lane: inout Lane, _ direction: TransferDirection, isActive: Bool,
@@ -207,6 +245,7 @@ public struct TransferWatch: Equatable, Sendable {
     /// Measuring paused or missed samples. An open period ends at the last thing that was seen.
     public mutating func interrupt() {
         windowLength = 0
+        restartQuiet()
         for direction in directions {
             lanes[direction]?.bytes = 0
             lanes[direction]?.rate = nil
