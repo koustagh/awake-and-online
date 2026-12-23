@@ -44,6 +44,8 @@ public struct SessionSummary: Codable, Equatable, Identifiable, Sendable {
     public var displayOffDuration: TimeInterval?
     /// Since 1.1.0. Set when the app ended the session by itself; `endReason` is then `manual`.
     public var automaticEnd: AutomaticEnd?
+    /// Since 1.1.0. nil on a Mac without a battery.
+    public var power: PowerLog?
 
     var endedBecauseOfLowActivity: Bool { automaticEnd?.kind == .lowActivity }
 

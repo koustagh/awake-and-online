@@ -59,7 +59,7 @@ public enum SessionEndReason: String, Codable, Sendable {
 /// whole history. They show such a session as "Stopped".
 public struct AutomaticEnd: Codable, Equatable, Sendable {
     public enum Kind: String, Sendable {
-        case lowActivity
+        case lowActivity, lowBattery
         /// Of a newer version.
         case other
     }
@@ -69,16 +69,25 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
     public var directions: [TransferDirection]?
     public var thresholdKB: Int?
     public var minutes: Int?
+    /// For a low battery: the charge at the end and the limit in Settings.
+    public var percent: Int?
+    public var limit: Int?
 
     public static func lowActivity(_ directions: [TransferDirection], thresholdKB: Int, minutes: Int) -> Self {
         Self(kind: .lowActivity, directions: directions, thresholdKB: thresholdKB, minutes: minutes)
+    }
+
+    public static func lowBattery(percent: Int, limit: Int) -> Self {
+        var end = Self(kind: .lowBattery)
+        (end.percent, end.limit) = (percent, limit)
+        return end
     }
 
     init(kind: Kind, directions: [TransferDirection]? = nil, thresholdKB: Int? = nil, minutes: Int? = nil) {
         (self.kind, self.directions, self.thresholdKB, self.minutes) = (kind, directions, thresholdKB, minutes)
     }
 
-    private enum Key: String, CodingKey { case kind, directions, thresholdKB, minutes }
+    private enum Key: String, CodingKey { case kind, directions, thresholdKB, minutes, percent, limit }
 
     /// Never fails, for the same reason.
     public init(from decoder: Decoder) throws {
@@ -87,6 +96,8 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         directions = try? c?.decodeIfPresent([TransferDirection].self, forKey: .directions)
         thresholdKB = try? c?.decodeIfPresent(Int.self, forKey: .thresholdKB)
         minutes = try? c?.decodeIfPresent(Int.self, forKey: .minutes)
+        percent = try? c?.decodeIfPresent(Int.self, forKey: .percent)
+        limit = try? c?.decodeIfPresent(Int.self, forKey: .limit)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -95,12 +106,15 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         try c.encodeIfPresent(directions, forKey: .directions)
         try c.encodeIfPresent(thresholdKB, forKey: .thresholdKB)
         try c.encodeIfPresent(minutes, forKey: .minutes)
+        try c.encodeIfPresent(percent, forKey: .percent)
+        try c.encodeIfPresent(limit, forKey: .limit)
     }
 
     /// For lists: "Ended after low activity".
     public var title: String {
         switch kind {
         case .lowActivity: "Ended after low activity"
+        case .lowBattery: "Ended at low battery"
         case .other: "Ended automatically"
         }
     }
@@ -110,6 +124,8 @@ public struct AutomaticEnd: Codable, Equatable, Sendable {
         switch kind {
         case .lowActivity:
             "\(activity.prefix(1).uppercased() + activity.dropFirst()) of this Mac stayed below \(thresholdKB ?? 0) KB/s on average for \(ConnectivityDisplay.duration(Double(minutes ?? 0) * 60)). It doesn't show whether a transfer finished."
+        case .lowBattery:
+            "The battery was at \(percent ?? 0)% without a power adapter, and the limit in Settings was \(limit ?? 0)%. The app stopped keeping the Mac awake, and it doesn't start the session again."
         case .other: "A newer version of the app recorded the reason."
         }
     }

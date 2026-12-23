@@ -147,6 +147,10 @@ public extension TimelineEvent {
         case .clockChanged: "Clock changed; times here count from the start"
         case .extended: "Session extended" + (detail.map { " by \($0)" } ?? "")
         case .autoStopped: "Session ended after low activity"
+        case .batteryStopped: "Session ended at low battery"
+        case .powerConnected: "Power adapter connected"
+        case .powerDisconnected: "Power adapter disconnected"
+        case .batteryLow: "Battery low" + (detail.map { " (\($0))" } ?? "")
         case .other: "Other event"
         }
     }
@@ -168,6 +172,9 @@ public extension TimelineEvent {
         case .clockChanged: "clock.arrow.2.circlepath"
         case .extended: "plus.circle"
         case .autoStopped: "stop.circle"
+        case .batteryStopped, .batteryLow: "battery.25percent"
+        case .powerConnected: "powerplug"
+        case .powerDisconnected: "battery.75percent"
         case .other: "circle"
         }
     }

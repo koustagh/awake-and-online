@@ -86,6 +86,7 @@ public extension AppSettings {
                 + (notificationsEnabled ? "." : ". Notifications are off, so a drop is only recorded."))
         }
         if let autoStopCaption { parts.append(autoStopCaption) }
+        if batteryProtectionEnabled { parts.append("On battery power, the session ends at \(batteryLimit)%.") }
         if schedule.enabled { parts.append("Scheduled sessions use these modules too.") }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

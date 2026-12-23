@@ -32,8 +32,8 @@ public struct TimelineEvent: Equatable, Sendable {
         case httpErrors, httpOK, uploadStart, downloadStart
         /// Since 1.0.0; the detail says by how much.
         case extended
-        /// Since 1.1.0: Auto-Stop ended the session.
-        case autoStopped
+        /// Since 1.1.0. The first two mean that Auto-Stop or battery protection ended the session.
+        case autoStopped, batteryStopped, powerConnected, powerDisconnected, batteryLow
 
         /// Found at the next check or from an average, so the time is approximate.
         /// The rest are times at which macOS or the user told the app.

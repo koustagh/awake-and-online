@@ -84,6 +84,7 @@ enum MenuBarIcon {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let controller = SessionController(notifier: SystemNotifier())
     private let pathObserver = PathObserver()
+    private let powerObserver = PowerObserver()
     private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -95,6 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             Task { @MainActor in self?.controller.networkPathChanged(summary) }
         }
 
+        // Before the schedule: battery protection may keep a session from starting.
+        powerObserver.start { [weak self] status in self?.controller.powerChanged(status) }
+
         let center = NSWorkspace.shared.notificationCenter
         let events: [(Notification.Name, SuspendReason, Bool)] = [
             (NSWorkspace.willSleepNotification, .systemSleep, true),
@@ -105,7 +109,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         observers = events.map { name, reason, suspend in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if suspend { self?.controller.suspend(reason) } else { self?.controller.resume(reason) }
+                    if suspend { self?.controller.suspend(reason) } else {
+                        // The charge from before a sleep is out of date.
+                        self?.controller.powerChanged(PowerObserver.current())
+                        self?.controller.resume(reason)
+                    }
                 }
             }
         }
@@ -145,5 +153,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         controller.stopTransferTest()
         controller.stop(reason: .quit)  // releases the power assertion, stops jiggler and monitor, cancels requests
         pathObserver.cancel()
+        powerObserver.cancel()
     }
 }

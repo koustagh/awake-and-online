@@ -186,7 +186,7 @@ public struct SessionReport: Equatable, Sendable {
             add(.endedUnexpectedly, .problem, "Ended unexpectedly",
                 "The app closed without stopping this session, for example after a crash, a restart or an empty battery. What happened after \(time(s.end)) is not known.")
         }
-        if let end = s.automaticEnd { add(.endedAutomatically, .neutral, end.title, end.explanation) }
+        if let end = s.automaticEnd { add(.endedAutomatically, end.kind == .lowBattery ? .attention : .neutral, end.title, end.explanation) }
         if let offline = total?.offline, offline >= 1 {
             add(.noNetwork, .problem, "No network connection for \(length(Double(offline)))",
                 "macOS reported that this Mac had no network, such as Wi-Fi or a cable.")
@@ -302,14 +302,14 @@ public struct SessionReport: Equatable, Sendable {
         }
         func isListed(_ event: TimelineEvent) -> Bool {
             // The last line says it, with the reason.
-            event.kind == .autoStopped || periods.contains { i in
+            event.kind == .autoStopped || event.kind == .batteryStopped || periods.contains { i in
                 event.kind == .endpointLost ? (timeline.offset(of: i.firstFailure) - 1...timeline.offset(of: i.lastFailure) + 1).contains(event.offset)
                     : event.kind == .endpointBack && i.nextResponse.map { abs(timeline.offset(of: $0) - event.offset) < 2 } == true
             }
         }
         var used = Set<Int>()
         for (n, event) in events.enumerated() where !isListed(event) {
-            var detail: String?
+            var detail = event.kind == .powerConnected || event.kind == .powerDisconnected ? event.detail.map { "Battery at " + $0 } : nil
             if let end = ends[event.kind] {
                 if let m = events.indices.first(where: { $0 > n && events[$0].kind == end && !used.contains($0) }) {
                     used.insert(m)
@@ -364,8 +364,9 @@ public struct SessionReport: Equatable, Sendable {
         case .sleep, .httpErrors: (.attention, 3)
         case .uploadLow, .downloadLow: (.attention, 3)
         case .uploadActive, .downloadActive, .networkBack, .endpointBack, .httpOK, .wake: (.good, 2)
-        case .uploadStart, .downloadStart, .userAway: (.neutral, 2)
-        case .moduleOn, .moduleOff, .clockChanged, .userBack, .extended, .autoStopped: (.neutral, 1)
+        case .batteryLow: (.attention, 3)
+        case .uploadStart, .downloadStart, .userAway, .powerConnected, .powerDisconnected: (.neutral, 2)
+        case .moduleOn, .moduleOff, .clockChanged, .userBack, .extended, .autoStopped, .batteryStopped: (.neutral, 1)
         case .networkChanged, .other: (.neutral, 0)
         }
     }
