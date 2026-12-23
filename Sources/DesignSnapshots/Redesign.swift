@@ -117,6 +117,8 @@ func redesignScreens(_ dir: URL) async {
             await history("22-real-session-issue", size, HistoryView(controller: c, selection: real[0].id, issue: 0))
         }
         await render(StatisticsView(controller: busy), size: CGSize(width: 860, height: 800), to: file("30-live-report"), title: "Session Report")
+        await render(StatisticsView(controller: busy, pane: .diagnostics), size: CGSize(width: 860, height: 900), to: file("34-live-diagnostics"), title: "Session Report")
+        await render(StatisticsView(controller: off, pane: .diagnostics), size: CGSize(width: 860, height: 760), to: file("35-diagnostics-timings"), title: "Session Report")
         await render(StatisticsView(controller: busy, pane: .network), size: CGSize(width: 860, height: 740), to: file("31-live-network"), title: "Session Report")
         await render(StatisticsView(controller: makeController()), size: CGSize(width: 860, height: 460), to: file("32-live-empty"), title: "Session Report")
         await render(SettingsView(controller: until, tab: .general), size: CGSize(width: 540, height: 620), to: file("33-settings"), title: "Settings")

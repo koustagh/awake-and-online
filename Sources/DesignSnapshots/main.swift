@@ -20,9 +20,13 @@ final class FakeProber: HTTPProbing, @unchecked Sendable {
     func probe(_ request: ProbeRequest) async -> ProbeResult {
         try? await Task.sleep(for: .milliseconds(71))
         let status: Int? = if case .success(let s) = outcome { s } else { nil }
-        let observation = ConnectionObservation(localAddress: IPAddress(string: "192.0.2.24"), localPort: 52144,
+        var observation = ConnectionObservation(localAddress: IPAddress(string: "192.0.2.24"), localPort: 52144,
                                                 remoteAddress: IPAddress(string: "127.0.0.1"), remotePort: 443,
                                                 networkProtocol: "h2")
+        observation.timings.domainLookup = 0.009
+        observation.timings.tcp = 0.014
+        observation.timings.tls = 0.021
+        observation.timings.firstByte = 0.026
         return ProbeResult(url: request.url, startedAt: Date(), duration: status == nil ? 10 : 0.071, outcome: outcome,
                            httpStatus: status, bytesSent: status == nil ? 0 : 412, bytesReceived: status == nil ? 0 : 1_318,
                            observation: status == nil ? nil : observation)

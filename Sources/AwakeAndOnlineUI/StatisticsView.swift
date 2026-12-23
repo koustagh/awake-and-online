@@ -309,7 +309,7 @@ public struct StatisticsView: View {
         } header: {
             Text("Connection diagnostics")
         } footer: {
-            Footnote("The times are from the last check that reached the network. A kept connection has no DNS, TCP or TLS step. Route: best guess for this app's last check only, from the local address and interface list. A tunnel interface is not proof of an active VPN or of encryption, and other apps may be routed differently (split tunnel, per-app VPN, proxies).")
+            Footnote((s.lastObservation == nil ? "" : "The times are from the last check that reached the network. A kept connection has no DNS, TCP or TLS step. ") + "Route: best guess for this app's last check only, from the local address and interface list. A tunnel interface is not proof of an active VPN or of encryption, and other apps may be routed differently (split tunnel, per-app VPN, proxies).")
         }
         Section("Mouse Jiggler") {
             StatRow("Accessibility", controller.jiggler.hasPermission ? "Granted" : "Not granted")

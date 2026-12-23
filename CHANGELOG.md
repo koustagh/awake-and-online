@@ -2,6 +2,11 @@
 
 Versions before 1.0.0 were never published. Their source isn't in this repository; the entries are kept because they explain why the app works as it does.
 
+## Unreleased
+
+### Added
+- **Diagnostics** shows how long DNS, TCP, TLS and the first byte of the last check took, and whether the connection was new. It is what macOS measures anyway: no extra request, and nothing is stored. A step that didn't happen is shown as —.
+
 ## 1.1.0 (23 December 2026)
 
 Asked for by people who tried 1.0.0: see the [milestone](https://github.com/koustagh/awake-and-online/milestone/1). Everything new is off until you switch it on, except the events and the recovery line in the report.
