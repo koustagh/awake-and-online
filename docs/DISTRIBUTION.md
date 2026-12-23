@@ -21,7 +21,7 @@ File names of such builds end in `-unnotarized`, so they can't be mistaken for a
 
 | | From source | Prebuilt Homebrew package ("bottle") | Notarized disk image or cask |
 |---|---|---|---|
-| State | **Public** | Prepared, not published | Scripts exist, never run with a certificate |
+| State | **Public, the only one** | Postponed. Tried on one Mac, never published | Postponed. Scripts exist, never run with a certificate |
 | Needs | Xcode 27 or its Command Line Tools, macOS 26.6 | Homebrew, macOS 26 | Nothing, or Homebrew |
 | Time on the test Mac | 22 seconds | 2 seconds | - |
 | Who made the binary | You | The maintainer | The maintainer, checked by Apple |
@@ -29,7 +29,7 @@ File names of such builds end in `-unnotarized`, so they can't be mistaken for a
 | Accessibility permission | New after every build, also of the same version | New after every version, kept when you reinstall the same one | Kept |
 | Cost | None | None | $99 a year |
 
-Both Homebrew ways use the same formula and the same command. With a package, Homebrew takes it where it fits and builds from source where it doesn't. `brew install --build-from-source koustagh/tap/awake-and-online` always builds.
+Both Homebrew ways would use the same formula and the same command. With a package, Homebrew takes it where it fits and builds from source where it doesn't. `brew install --build-from-source koustagh/tap/awake-and-online` always builds.
 
 **Gatekeeper and the prebuilt package.** Gatekeeper checks files that carry a quarantine mark. Homebrew marks casks but not formula packages, so nobody removes a mark here, but nobody checks the app either. `syspolicy_check distribution` says what Gatekeeper would find: signed ad hoc, no notarization ticket. That is why the package isn't published without a clear note, and why building from source stays.
 

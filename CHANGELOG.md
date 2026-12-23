@@ -2,7 +2,7 @@
 
 Versions before 1.0.0 were never published. Their source isn't in this repository; the entries are kept because they explain why the app works as it does.
 
-## 1.1.0 (not released yet)
+## 1.1.0 (23 December 2026)
 
 Asked for by people who tried 1.0.0: see the [milestone](https://github.com/koustagh/awake-and-online/milestone/1). Everything new is off until you switch it on, except the events and the recovery line in the report.
 

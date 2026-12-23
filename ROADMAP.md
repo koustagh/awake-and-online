@@ -1,18 +1,17 @@
 # Roadmap
 
-A spare-time project, so there are no dates. What people report decides the order: [issues](https://github.com/koustagh/awake-and-online/issues).
+A spare-time project in maintenance mode: bugs and security problems get fixed, and new features need somebody who has the problem. There are no dates. Tell me in the [issues](https://github.com/koustagh/awake-and-online/issues).
 
-**In 1.1.0, written and waiting for its release.** Session Rules (low activity, low battery), power events, and activity that stays low after a recovery. Details in the [changelog](CHANGELOG.md).
+**Done in 1.1.0.** Session Rules (low activity, low battery), power events, and activity that stays low after a recovery. Details in the [changelog](CHANGELOG.md).
 
-**Next**
+**Open checks.** The open rows in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): a full night, real sleep and wake, macOS 15, real VPNs, a second Mac. Help is welcome.
 
-1. **Close the open checks.** Close the open rows in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): a full night, real sleep and wake, macOS 15, real VPNs, a second Mac. Fix what turns up.
-2. **Make installing easier.** First a ready-made build through the Homebrew tap, which costs nothing. A notarized disk image and a cask, if the project turns out to justify Apple's yearly fee.
+**Postponed.** Installing without developer tools ([#3](https://github.com/koustagh/awake-and-online/issues/3)). A prebuilt Homebrew package works on one Mac but hasn't been checked on one without the tools, and Apple wouldn't have checked it either. A notarized disk image and a cask need a paid Apple membership, which this project doesn't have.
 
 **Research only.** Nothing is promised, and nothing is built until the findings support it.
 
-- The display of a locked Mac, and what Keep Awake can do about it
-- Running with the lid closed. Only with a supported way, without administrator rights and without touching thermal protection
+- The display of a locked Mac, and what Keep Awake can do about it ([#7](https://github.com/koustagh/awake-and-online/issues/7))
+- Running with the lid closed ([#8](https://github.com/koustagh/awake-and-online/issues/8)). Only with a supported way, without administrator rights and without touching thermal protection
 
 **Ideas.** Each needs somebody who has the problem.
 

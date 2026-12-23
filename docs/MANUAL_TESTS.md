@@ -15,8 +15,11 @@ Everything so far was tested on one Mac: a MacBook with an M5 and macOS 26.7.
 | Wi-Fi off and on | **Open**, automated tests only |
 | VPN: full tunnel, split tunnel, per app, proxy | **Open**, simulated interfaces only |
 | macOS 15 | **Open.** Built for it, never run on it, and not yet built on it. With Swift 6.2.4 on macOS 26, all tests pass |
-| Low-activity rule with a real transfer | **Open**, simulated traffic only |
-| Battery rule and power events on a real discharge | **Open**, simulated charges. Reading the real battery works |
+| Low-activity rule with a real transfer | Passed: a session ended 5 minutes after a real download stopped. **Open** with sleep in between |
+| Battery rule on a real discharge | Passed: the session ended when the charge fell to the limit, and released the assertion |
+| Power adapter events | **Open**, simulated only |
+| Activity that stays low after a recovery | **Open**, simulated only |
+| History of 1.0.0 in 1.1.0 | Passed with a copy of a real history: every session kept |
 | A Mac without a battery | **Open**, simulated only |
 | Display of a locked Mac with *Also keep the display awake* | **Open** |
 | Building and installing on another Mac | **Open** |

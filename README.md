@@ -110,7 +110,7 @@ Homebrew downloads the source of the release, checks it and builds the app on yo
 | Update | Quit the app, then `brew update && brew upgrade awake-and-online` |
 | Uninstall | Quit the app, then `brew uninstall awake-and-online`, and delete the link in Applications if you made one. Settings and history stay: see [Privacy](#privacy) |
 
-There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. A prebuilt Homebrew package that needs no developer tools is [prepared, but not published](https://github.com/koustagh/awake-and-online/issues/3). More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. A way without developer tools is [postponed](https://github.com/koustagh/awake-and-online/issues/3). More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 ### Build from source
 
