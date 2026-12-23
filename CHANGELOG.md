@@ -2,6 +2,26 @@
 
 Versions before 1.0.0 were never published. Their source isn't in this repository; the entries are kept because they explain why the app works as it does.
 
+## 1.1.0 (23 December 2026)
+
+Asked for by people who tried 1.0.0: see the [milestone](https://github.com/koustagh/awake-and-online/milestone/1). Everything new is off until you switch it on, except the events and the recovery line in the report.
+
+### Added
+- **Session Rules** in Settings › General: what ends a session, in one place. The duration as before, and two new rules. The menu says in one line which rules are active and how close they are. The report, History and CSV say which one ended the session.
+  - **After low network activity.** Ends the session when upload, download or both have stayed below a rate for a time you choose (15 minutes at first), after at least a minute above it. Pauses, transfers in chunks and short bursts are handled. Sleep, missing measurements, a lost network and an endpoint that doesn't respond start the time again. It covers the whole Mac and doesn't show whether a transfer finished.
+  - **At low battery.** Ends the session when the Mac runs on battery power at the limit you choose (20% at first). Keep Awake and Mouse Jiggler stop, so the Mac can sleep. A session below the limit doesn't start, by hand or by schedule.
+- **Still low after a recovery.** When the endpoint was silent during a transfer, responds again and activity stays low, the report says so: "Endpoint responded again at 3:22 AM. Upload activity remained low for the following 10 min." One notification says it, instead of the one about low activity.
+- **Power on the timeline:** adapter connected and disconnected, battery at 20% and 10%, and the charge at the start and end in Details. A Mac without a battery shows nothing.
+
+A session that ended by itself never starts again on its own.
+
+### Changed
+- The build and the tests also work with Swift 6.2.4, tried on macOS 26 only: see [Requirements](README.md#requirements). `scripts/build-app.sh` and `scripts/test.sh` find the right SDK when only the Command Line Tools are installed.
+- The notification settings mention sessions that end by themselves.
+
+### Storage
+- New optional fields in a session: why the app ended it, the battery, and recoveries in Transfer Watch. New kinds of timeline events. History from 1.0.0 opens unchanged. 1.0.0 can read a history written by 1.1.0: it shows such a session as *Stopped* and the new events as *Other event*, and drops the new fields when it saves.
+
 ## 1.0.0 (23 December 2026)
 
 The first public release, as source code. See what is still [untested](docs/MANUAL_TESTS.md), and why there is no ready-made download: [Install](README.md#install).

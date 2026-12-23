@@ -1,20 +1,25 @@
 # Roadmap
 
-A spare-time project, so there are no dates. No feature is planned until the first two points are done.
+A spare-time project in maintenance mode: bugs and security problems get fixed, and new features need somebody who has the problem. There are no dates. Tell me in the [issues](https://github.com/koustagh/awake-and-online/issues).
 
-**1. Make 1.0.0 trustworthy.** Close the open rows in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): a full night, real sleep and wake, macOS 15, real VPNs, a second Mac. Fix what turns up.
+**Done in 1.1.0.** Session Rules (low activity, low battery), power events, and activity that stays low after a recovery. Details in the [changelog](CHANGELOG.md).
 
-**2. Make installing easier.** Notarized builds, if the project turns out to justify the yearly fee.
+**Open checks.** The open rows in [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): a full night, real sleep and wake, macOS 15, real VPNs, a second Mac. Help is welcome.
 
-**3. Ideas, not promises.** Each needs somebody who has the problem.
+**Postponed.** Installing without developer tools ([#3](https://github.com/koustagh/awake-and-online/issues/3)). A prebuilt Homebrew package works on one Mac but hasn't been checked on one without the tools, and Apple wouldn't have checked it either. A notarized disk image and a cask need a paid Apple membership, which this project doesn't have.
 
-- Battery and power events on the timeline
+**Research only.** Nothing is promised, and nothing is built until the findings support it.
+
+- The display of a locked Mac, and what Keep Awake can do about it ([#7](https://github.com/koustagh/awake-and-online/issues/7))
+- Running with the lid closed ([#8](https://github.com/koustagh/awake-and-online/issues/8)). Only with a supported way, without administrator rights and without touching thermal protection
+
+**Ideas.** Each needs somebody who has the problem.
+
 - Timing details for a failed check: name lookup, connection, TLS
-- Stop a session once a transfer has been quiet for a while
 
 **Not planned**
 
 - Accounts, telemetry, a cloud service or a paid version
-- Keeping a closed MacBook awake
+- A helper with administrator rights, or changes to the Mac's power settings
 - Hiding absence from an employer, or getting around security policies
 - Looking into packets, or claiming that a VPN or an upload works when the app can't know

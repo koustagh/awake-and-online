@@ -18,7 +18,9 @@ scripts/build-app.sh --test      # a separate copy in ~/Applications to try by h
 scripts/check.sh all             # before you open a pull request
 ```
 
-You need Swift 6.4 (Xcode 27 or its Command Line Tools), and no Apple Developer account.
+You need Swift 6.4 (Xcode 27 or its Command Line Tools), and no Apple Developer account. Swift 6.2.4 works too: keep long SwiftUI modifier chains in separate properties, because Swift 6.2 gives up on them.
+
+New here? Look for [good first issue](https://github.com/koustagh/awake-and-online/labels/good%20first%20issue). [help wanted](https://github.com/koustagh/awake-and-online/labels/help%20wanted) mostly needs a Mac I don't have, not code.
 
 ## Rules
 

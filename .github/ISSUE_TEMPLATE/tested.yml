@@ -12,6 +12,8 @@ body:
         - Sleep and wake
         - Wi-Fi off and on
         - VPN or proxy
+        - Session rules (low activity, low battery)
+        - Display of a locked Mac
         - Building from source on another Mac
         - VoiceOver or another accessibility setting
         - Something else
