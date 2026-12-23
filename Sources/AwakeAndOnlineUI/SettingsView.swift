@@ -22,7 +22,7 @@ public struct SettingsView: View {
         TabView(selection: $tab) {
             pane(general).tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
             pane(mouse).tabItem { Label("Mouse", systemImage: "cursorarrow.motionlines") }.tag(Tab.mouse)
-            pane(keepAwake).tabItem { Label("Keep Awake", systemImage: "sun.max") }.tag(Tab.keepAwake)
+            pane(Group { keepAwake; battery }).tabItem { Label("Keep Awake", systemImage: "sun.max") }.tag(Tab.keepAwake)
             pane(connectivity).tabItem { Label("Connectivity", systemImage: "dot.radiowaves.left.and.right") }.tag(Tab.connectivity)
             pane(network).tabItem { Label("Network", systemImage: "arrow.up.arrow.down") }.tag(Tab.network)
             Form { about }.formStyle(.grouped).scrollContentBackground(.hidden).background(Brand.background)
@@ -147,6 +147,24 @@ public struct SettingsView: View {
             Text("Sleep")
         } footer: {
             Footnote("By default only idle system sleep is prevented and the display may sleep. Closing the lid, choosing Sleep, screen lock and administrator policies still apply.")
+        }
+    }
+
+    @ViewBuilder
+    private var battery: some View {
+        let hasBattery = controller.power?.percent != nil
+        Section {
+            Toggle("End the session when the battery is low", isOn: $controller.settings.batteryProtectionEnabled).disabled(!hasBattery)
+            if hasBattery, controller.settings.batteryProtectionEnabled {
+                TextField("End at (percent)", value: $controller.settings.batteryLimit, format: .number)
+                if let error = controller.settings.batteryValidationError { ErrorText(error.message) }
+            }
+        } header: {
+            Text("Battery")
+        } footer: {
+            Footnote(hasBattery
+                ? "Only while no power adapter is connected. The session ends, so Keep Awake and Mouse Jiggler stop and the Mac can sleep. It doesn't start again by itself when power returns."
+                : "macOS reports no battery for this Mac.")
         }
     }
 

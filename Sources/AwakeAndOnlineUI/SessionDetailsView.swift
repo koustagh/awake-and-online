@@ -14,6 +14,7 @@ struct SessionDetailsView: View {
                 StatRow("Active (unpaused)", StatFormat.duration(entry.activeDuration))
                 StatRow("Started by", entry.origin == .scheduled ? "Schedule" : "Manual")
                 StatRow("End", entry.endTitle)
+                if let power = entry.power { StatRow("Battery", power.text) }
                 StatRow("Modules", entry.modules.isEmpty ? nil : entry.modules.joined(separator: ", "))
             } header: {
                 Text("Session")

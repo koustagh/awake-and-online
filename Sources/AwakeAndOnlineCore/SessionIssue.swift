@@ -5,7 +5,7 @@ import Foundation
 /// one caused the other.
 public struct SessionIssue: Equatable, Sendable, Identifiable {
     public struct Observation: Equatable, Sendable {
-        public enum Kind: Sendable { case unanswered, httpErrors, noNetwork, asleep, gap, lowActivity, endedUnexpectedly }
+        public enum Kind: Sendable { case unanswered, httpErrors, noNetwork, asleep, gap, lowActivity, endedUnexpectedly, lowBattery }
         public var kind: Kind
         /// Seconds since the start of the session.
         public var start: TimeInterval
@@ -63,6 +63,7 @@ public struct SessionIssue: Equatable, Sendable, Identifiable {
             if s.endedBecauseOfLowActivity, !period.resumed, abs(s.end.timeIntervalSince(period.end)) < 60 { continue }
             add(.lowActivity, timeline.offset(of: period.start), timeline.offset(of: period.end), period.resumed, "\(period.direction.title) activity fell")
         }
+        if let end = s.automaticEnd, end.kind == .lowBattery { add(.lowBattery, timeline.length, timeline.length, false, end.title) }
         if s.isIncomplete == true { add(.endedUnexpectedly, timeline.length, timeline.length, false, "Ended unexpectedly") }
 
         var issues: [SessionIssue] = []

@@ -23,6 +23,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public var monitorInterval: TimeInterval = 2
 
+    /// Off by default: ends the session when the Mac runs on battery power and the charge is this low.
+    public var batteryProtectionEnabled = false
+    public var batteryLimit = 20
+
     /// Also prevents display sleep (off by default: only idle system sleep is prevented).
     public var keepDisplayAwake = false
     public var durationPreset: SessionDurationPreset = .unlimited
@@ -91,6 +95,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         load(.transferWatchMinutes, &transferWatchMinutes)
         load(.autoStopEnabled, &autoStopEnabled)
         load(.autoStopMinutes, &autoStopMinutes)
+        load(.batteryProtectionEnabled, &batteryProtectionEnabled)
+        load(.batteryLimit, &batteryLimit)
         load(.keepDisplayAwake, &keepDisplayAwake)
         load(.durationPreset, &durationPreset)
         load(.customDurationMinutes, &customDurationMinutes)
@@ -115,13 +121,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public static let transferWatchMinutesRange: ClosedRange<Int> = 1...120
     /// A few minutes at least: a short pause must never end a session.
     public static let autoStopMinutesRange: ClosedRange<Int> = 5...240
+    public static let batteryLimitRange: ClosedRange<Int> = 5...95
     public static let customDurationRange: ClosedRange<Int> = 1...1440
 
     public enum ValidationError: Error, Equatable, Sendable {
         case endpointMissing, endpointInvalid, endpointNotHTTPS
         case probeIntervalOutOfRange, timeoutOutOfRange, timeoutExceedsInterval, bodyLimitOutOfRange
         case jiggleDistanceOutOfRange, jiggleIntervalOutOfRange
-        case transferWatchThresholdOutOfRange, transferWatchMinutesOutOfRange, autoStopMinutesOutOfRange
+        case transferWatchThresholdOutOfRange, transferWatchMinutesOutOfRange, autoStopMinutesOutOfRange, batteryLimitOutOfRange
         case monitorIntervalOutOfRange, customDurationOutOfRange, scheduleInvalid
         case transferEndpointMissing, transferEndpointIsPreset
         case transferResponseLimitOutOfRange, transferBudgetOutOfRange, transferDurationOutOfRange
@@ -141,6 +148,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             case .transferWatchThresholdOutOfRange: "Low activity threshold must be 1–100000 KB/s."
             case .transferWatchMinutesOutOfRange: "Inactivity time must be 1–120 minutes."
             case .autoStopMinutesOutOfRange: "Quiet time before the session ends must be 5–240 minutes."
+            case .batteryLimitOutOfRange: "Battery limit must be 5–95%."
             case .customDurationOutOfRange: "Choose a duration from 1 minute to 24 hours."
             case .scheduleInvalid: "Select at least one weekday and different start and stop times."
             case .transferEndpointMissing: "Configure a Transfer Test endpoint in Settings."
@@ -218,8 +226,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
         (probeEnabled ? probeValidationError : nil) ?? (jigglerEnabled ? jigglerValidationError : nil)
             ?? (networkMonitorEnabled ? monitorValidationError : nil)
             ?? (watchedDirections.isEmpty ? nil : transferWatchValidationError)
+            ?? batteryValidationError
             ?? durationValidationError
             ?? (schedule.enabled && !schedule.isValid ? .scheduleInvalid : nil)
+    }
+
+    public var batteryValidationError: ValidationError? {
+        batteryProtectionEnabled && !Self.batteryLimitRange.contains(batteryLimit) ? .batteryLimitOutOfRange : nil
+    }
+
+    /// Battery protection applies now. Without a battery, or without an answer from macOS, it never does.
+    public func batteryIsTooLow(_ power: PowerStatus?) -> Bool {
+        guard batteryProtectionEnabled, let power, power.isOnBattery, let percent = power.percent else { return false }
+        return percent <= batteryLimit
     }
 
     public var durationValidationError: ValidationError? {

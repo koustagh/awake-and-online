@@ -120,6 +120,9 @@ public final class SessionController {
     @ObservationIgnored private var alerts = ConnectivityAlerts()
     @ObservationIgnored private var modulesUsed: Set<String> = []
     @ObservationIgnored private var automaticEnd: AutomaticEnd?
+    /// Battery and power adapter as macOS last reported them; nil when it doesn't say.
+    public private(set) var power: PowerStatus?
+    @ObservationIgnored private var powerRecorder = PowerRecorder()
     /// Uptime of the latest check in this session that got a response.
     @ObservationIgnored private var lastAnswer: TimeInterval?
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
@@ -164,6 +167,12 @@ public final class SessionController {
             lastError = error.message
             return false
         }
+        if settings.batteryIsTooLow(power), let percent = power?.percent {
+            let text = "The battery is at \(percent)%, and Settings › Keep Awake ends sessions at \(settings.batteryLimit)%. Connect the power adapter or change the limit."
+            lastError = text
+            if origin == .scheduled { notify("Scheduled session didn't start", text) }
+            return false
+        }
         let date = now()
         lastError = nil
         sessionID += 1
@@ -186,6 +195,8 @@ public final class SessionController {
         if state == .suspended { statistics.paused.begin(at: date) }
         recorder = TimelineRecorder(at: moment(), state: timelineState, hasNetwork: lastPath?.hasNetwork)
         recordedPath = lastPath
+        powerRecorder = PowerRecorder()
+        _ = powerRecorder.ingest(power)
         transferWatch = TransferWatch(settings)
         applyComponents()
         scheduleExpiry()
@@ -201,6 +212,7 @@ public final class SessionController {
         let date = now()
         automaticEnd = automatic
         if automatic?.kind == .lowActivity { recorder?.event(.autoStopped, at: moment()) }
+        if automatic?.kind == .lowBattery { recorder?.event(.batteryStopped, at: moment()) }
         state = .stopped
         startedAt = nil
         endsAt = nil
@@ -370,7 +382,7 @@ public final class SessionController {
             networkChanges: s.networkChanges, connectivityLog: connectivityLog, timeline: timeline?.compacted(),
             transferWatch: transferWatch?.summary, name: sessionName, preset: sessionPreset.rawValue,
             mouse: modulesUsed.contains("Mouse Jiggler") ? s.mouse : nil,
-            displayOffAt: s.displayOffAt, displayOffDuration: s.displayOffAt == nil ? nil : s.displayOff.total(at: date), automaticEnd: automaticEnd)
+            displayOffAt: s.displayOffAt, displayOffDuration: s.displayOffAt == nil ? nil : s.displayOff.total(at: date), automaticEnd: automaticEnd, power: powerRecorder.log)
     }
 
     private func saveCheckpoint() {
@@ -461,9 +473,28 @@ public final class SessionController {
         }
         recorder?.set(timelineState, at: moment())
         notePath()
+        if endIfBatteryIsLow() { return clockChanged() }
         applyComponents()
         saveCheckpoint()
         if suspendReasons.isEmpty { clockChanged() }
+    }
+
+    /// The power adapter was connected or disconnected, or the charge changed. What happened during
+    /// sleep arrives with the next wake.
+    public func powerChanged(_ status: PowerStatus?) {
+        guard status != power else { return }
+        power = status
+        guard state != .stopped else { return }
+        for event in powerRecorder.ingest(status) { recorder?.event(event.kind, detail: event.detail, at: moment()) }
+        endIfBatteryIsLow()
+    }
+
+    /// Battery protection. A paused session holds nothing awake, so it's checked when it goes on.
+    @discardableResult
+    private func endIfBatteryIsLow() -> Bool {
+        guard state == .running, settings.batteryIsTooLow(power), let percent = power?.percent else { return false }
+        end(.manual, automatic: .lowBattery(percent: percent, limit: settings.batteryLimit))
+        return true
     }
 
     /// The display turned on or off. It is only noted for the report; the session goes on.

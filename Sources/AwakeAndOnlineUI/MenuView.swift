@@ -28,6 +28,7 @@ public struct MenuView: View {
         var latency: TimeInterval?
         var watch: WatchLine?
         var issue: String?
+        var battery: String?
         var session: SessionSummary.ID?
     }
 
@@ -42,7 +43,13 @@ public struct MenuView: View {
         return Live(timeline: controller.timeline, up: controller.isMonitoring ? n.currentOutRate : nil, down: controller.isMonitoring ? n.currentInRate : nil,
                     total: n.sessionTransfer, isMonitoring: controller.isMonitoring, connectivity: controller.connectivity,
                     latency: controller.connectivity == .reachable ? controller.statistics.lastResponseTime : nil, watch: watchLine,
-                    issue: latest.flatMap { SessionReport($0, isRunning: true) }.flatMap { report in report.issues.isEmpty ? nil : report.status }, session: latest?.id)
+                    issue: latest.flatMap { SessionReport($0, isRunning: true) }.flatMap { report in report.issues.isEmpty ? nil : report.status }, battery: batteryLine, session: latest?.id)
+    }
+
+    /// Only while it matters: on battery power, with a limit.
+    private var batteryLine: String? {
+        guard controller.settings.batteryProtectionEnabled, let power = controller.power, power.isOnBattery, let percent = power.percent else { return nil }
+        return "Battery \(percent)%  ·  Session ends at \(controller.settings.batteryLimit)%"
     }
 
     /// Transfer Watch for the direction that is shown.
@@ -90,6 +97,7 @@ public struct MenuView: View {
                 running
                 traffic(live)
                 endpoint(live)
+                if let battery = live.battery { Label(battery, systemImage: "battery.50percent").font(.system(size: 12)).monospacedDigit().foregroundStyle(Brand.text2) }
                 runningModules
             }
             if let error = controller.lastError { ErrorText(error) }
