@@ -55,3 +55,12 @@ Gatekeeper must be on: `spctl --status` says `assessments enabled`. If not, choo
 15. **Quit during a session.** No assertion remains, and History says *App quit*.
 16. **Accessibility.** VoiceOver through menu, report and timeline; Increase Contrast; Reduce Motion.
 17. **Overnight.** At least eight hours, lid open. In the morning the first line tells you what happened, and memory in Activity Monitor hasn't kept growing.
+
+### Tasks (1.2.0, in development)
+
+1. **Follow a command.** In Terminal: `sleep 120`. In the menu choose it under *Task*, switch on the end rule, start. The menu names the task. When it exits, the session ends, and the report and History say why and that the exit status isn't known.
+2. **Follow an app.** Choose TextEdit without the end rule, start, quit TextEdit. The exit is on the timeline and the session goes on.
+3. **Sleep in between.** `awake-and-online run -- sleep 300`, then *Apple menu › Sleep* for two minutes. The report shows the sleep and the exit after it.
+4. **Time left.** Switch it on in Settings and start 10 minutes. The menu bar counts down by minutes and is empty without a session.
+5. **A real night.** `awake-and-online run -- sleep 28800`, lid open. In the morning compare the report with `pmset -g log | grep -E "Sleep|Wake"`.
+6. **VoiceOver** through the task list and the end rule.

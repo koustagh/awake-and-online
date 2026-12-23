@@ -82,6 +82,7 @@ A session of `run` lasts as long as its command: the duration and the low-activi
 - The command gets its arguments byte for byte, and the folder, environment, terminal, input and output as they are. Its name is stored, nothing else.
 - It starts only after the session has. If there is a session already, or the app doesn't answer, the command doesn't run, and the exit status is 125.
 - Control-C and Control-Z reach the command as usual. SIGTERM to `awake-and-online` is passed on to it.
+- It ends when the command itself does. Work that the command leaves in the background isn't waited for, as with `caffeinate`.
 - If the command is ended by a signal, `run` ends with the same signal.
 - Stopping the session, quitting the app or a crash of the app doesn't touch the command, and `run` still returns its status.
 - The tool talks to the app over a named Mach port of your login session. There is no network socket. A program that runs as you can use it too, to start, stop or describe a session, but never to make the app run something.
