@@ -125,7 +125,10 @@ public struct SessionReport: Equatable, Sendable {
         let total = s.timeline?.buckets.reduce(TimelineBucket(), +)
         let stayedAwake = !isRunning && total.map { $0.asleep < 1 && $0.running >= Float(s.timeline?.length ?? 0) * 0.99 - 2 } == true
         let displayOff = s.displayOffDuration.flatMap { off in s.displayOffAt.flatMap { off >= 1 ? " Its display turned off at \(time($0)) and was off for \(ConnectivityDisplay.duration(off))." : nil } }
-        let awake = stayedAwake ? "The Mac stayed awake." + (displayOff ?? "") : nil
+        let stayed = stayedAwake ? "The Mac stayed awake." + (displayOff ?? "") : nil
+        // Something else may be the headline: why the session ended still belongs here.
+        let ending = s.endedWithTask && short.1 != .neutral && s.task?.endedBadly != true ? "The session ended when \(s.task?.name ?? "the task") exited." : nil
+        let awake = [stayed, ending].compactMap(\.self).isEmpty ? nil : [stayed, ending].compactMap(\.self).joined(separator: " ")
         func join(_ parts: String?...) -> String? {
             let text = parts.compactMap(\.self).joined(separator: " ")
             return text.isEmpty ? nil : text
@@ -276,11 +279,11 @@ public struct SessionReport: Equatable, Sendable {
 
     private static func explanation(_ task: TaskLog, _ s: SessionSummary, isRunning: Bool, time: (Date) -> String) -> String {
         guard let exited = task.exitedAt else {
-            if let date = task.unfollowedAt { return "You stopped following it at \(time(date)). What it did after that wasn't recorded." }
+            if let date = task.unfollowedAt { return "You stopped following \(task.name) at \(time(date)). What it did after that wasn't recorded." }
             if isRunning { return "It is still running." }
             return s.isIncomplete == true ? "The app closed first, so it isn't known what became of it." : "It was still running when the session ended. The app doesn't stop it."
         }
-        var text = "It ended at \(time(exited))" + (s.endedWithTask && task.othersLeft ?? 0 == 0 ? ", and that ended the session." : ".")
+        var text = "\(task.name) ended at \(time(exited))" + (s.endedWithTask && task.othersLeft ?? 0 == 0 ? ", and that ended the session." : ".")
         if let n = task.othersLeft, n > 0 {
             text += " \(n == 1 ? "1 process" : "\(n) processes") it had started went on"
                 + (task.othersEndedAt.map { " until \(time($0))" + (s.endedWithTask ? ", and then the session ended." : ".") } ?? ", and no end was seen.")

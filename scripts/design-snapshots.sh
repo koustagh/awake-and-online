@@ -13,6 +13,7 @@
 #   scripts/design-snapshots.sh --report [output dir]     the session report, menu and History; REVIEW_HISTORY=copy of a real history.json adds real data
 #   scripts/design-snapshots.sh --redesign [output dir]   every view of 1.0.0 with simulated sessions; REVIEW_HISTORY adds real data
 #   scripts/design-snapshots.sh --rules [output dir]      session rules, battery and recovery (1.1.0)
+#   scripts/design-snapshots.sh --tasks [output dir]      a session that follows a command (1.2.0)
 #   scripts/design-snapshots.sh --demo [output dir]       the frames of docs/images/demo.gif
 #   REVIEW_QUIET=1 captures the windows in the background, without taking the focus
 #   REVIEW_OFFSCREEN=1 draws the views without capturing windows: no focus needed, works with a locked screen
@@ -29,6 +30,7 @@ if [ "${1:-}" = "--presets" ]; then MODE=presets; shift; fi
 if [ "${1:-}" = "--timeline" ]; then MODE=timeline; shift; fi
 if [ "${1:-}" = "--report" ]; then MODE=report; shift; fi
 if [ "${1:-}" = "--redesign" ]; then MODE=redesign; shift; fi
+if [ "${1:-}" = "--tasks" ]; then MODE=tasks; shift; fi
 if [ "${1:-}" = "--rules" ]; then MODE=rules; shift; fi
 if [ "${1:-}" = "--demo" ]; then MODE=demo; shift; fi
 if [ "${1:-}" = "--performance" ]; then MODE=performance; shift; fi

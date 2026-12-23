@@ -170,6 +170,16 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(c.timeline?.events.map(\.kind) == [.taskFollowed, .taskUnfollowed, .taskFollowed, .taskUnfollowed])
     }
 
+    @Test func anotherHeadlineStillNamesTheTask() {
+        let c = controller(), ffmpeg = task()
+        c.follow(ffmpeg)
+        c.start()
+        clock.seconds = 600                                          // nothing recorded for ten minutes: that comes first
+        processes.exit(ffmpeg.process)
+        let report = c.history.first.map { SessionReport($0) }
+        #expect(report?.headline.hasPrefix("Monitoring gap") == true && report?.detail?.contains("The session ended when ffmpeg exited.") == true)
+    }
+
     @Test func afterACrashNothingIsFollowedAgain() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "aao-\(UUID().uuidString)/history.json")
         let directory = url.deletingLastPathComponent(), ffmpeg = task()

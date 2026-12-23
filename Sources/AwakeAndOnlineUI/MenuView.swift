@@ -172,7 +172,7 @@ public struct MenuView: View {
             durations
             if controller.settings.durationPreset == .custom { customDuration }
             if controller.settings.durationPreset == .until { untilTime }
-            if let rules = SessionRules.summary(controller.settings, task: controller.task) {
+            if let rules = otherRules {
                 Button { openRules() } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Brand.Space.xs) {
                         Text("Also ends " + rules).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -184,6 +184,13 @@ public struct MenuView: View {
                 .buttonStyle(.plain).accessibilityHint("Opens Session Rules in Settings")
             }
         }
+    }
+
+    /// The rules besides the one for the task, which has its own switch above.
+    private var otherRules: String? {
+        var settings = controller.settings
+        settings.endsWhenTaskExits = false
+        return SessionRules.summary(settings, task: controller.task)
     }
 
     private func openRules() {
@@ -373,7 +380,7 @@ public struct MenuView: View {
                 }
             }
             TaskRow(controller: controller, candidates: nil)
-            if let rules = SessionRules.summary(controller.settings, task: controller.task) {
+            if let rules = otherRules {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Also ends " + rules).foregroundStyle(Brand.text2)
                     if let progress = live.rules { Text(progress).monospacedDigit().foregroundStyle(Brand.text) }

@@ -180,7 +180,7 @@ public extension TimelineEvent {
         case .autoStopped: "stop.circle"
         case .taskFollowed: "scope"
         case .taskUnfollowed: "minus.circle"
-        case .taskExited, .taskOthersEnded: "flag.checkered"
+        case .taskExited, .taskOthersEnded: "rectangle.portrait.and.arrow.right"
         case .batteryStopped, .batteryLow: "battery.25percent"
         case .powerConnected: "powerplug"
         case .powerDisconnected: "battery.75percent"

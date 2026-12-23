@@ -171,6 +171,68 @@ func rulesScreens(_ dir: URL) async {
     live.stop()
 }
 
+/// Task sessions (1.2.0), light and dark: before, during and after.
+@MainActor
+func taskScreens(_ dir: URL) async {
+    let start = Calendar.current.startOfDay(for: Date()) - 3_600
+    func finished(_ name: String, _ task: String, minutes: Int, status: Int?, left: Int? = nil, fails: Set<Int> = []) -> SessionSummary {
+        var s = simulated(name, start: start, minutes: minutes, fails: fails) { (wave($0) / 4, 40_000) }
+        var log = TaskLog(name: task, followedAt: start)
+        let exit = Double(minutes) * 60 - (left == nil ? 0.4 : 1_260)
+        log.exitedAt = start + exit
+        log.exitStatus = status
+        log.othersLeft = left
+        s.timeline?.add(TimelineEvent(offset: 0, kind: .taskFollowed, detail: task))
+        s.timeline?.add(TimelineEvent(offset: exit, kind: .taskExited, detail: task))
+        if left != nil {
+            log.othersEndedAt = s.end - 0.4
+            s.timeline?.add(TimelineEvent(offset: Double(minutes) * 60 - 0.4, kind: .taskOthersEnded, detail: task))
+        }
+        s.task = log
+        s.automaticEnd = .taskExited(task)
+        return s
+    }
+    let exited = finished("Client footage", "ffmpeg", minutes: 252, status: nil, fails: [96])
+    let failed = finished("make release", "make", minutes: 41, status: 2)
+    let launcher = finished("Nightly build", "build.sh", minutes: 96, status: nil, left: 3)
+    func configure(_ s: inout AppSettings) {
+        s.apply(.overnight)
+        s.sessionName = "Client footage"
+        s.durationPreset = .until
+        s.untilMinute = 7 * 60
+        s.endsWhenTaskExits = true
+        s.batteryProtectionEnabled = true
+    }
+    let tasks = FakeProcesses().candidates()
+    let idle = makeController(history: [exited], configure: configure), picking = makeController(history: [exited], configure: configure)
+    idle.follow(tasks[0])
+    let app = makeController { configure(&$0); $0.endsWhenTaskExits = false }
+    app.follow(tasks[3])
+    let live = makeController(configure: configure)
+    live.follow(tasks[0])
+    _ = await running(live)
+    let over = makeController { configure(&$0); $0.endsWhenTaskExits = false }
+    over.follow(tasks[1])
+    _ = await running(over)
+    (over.processes as? FakeProcesses)?.exit()
+    let past = makeController(history: [exited, failed, launcher])
+    for dark in [true, false] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func file(_ name: String) -> URL { dir.appending(path: "\(name)-\(dark ? "dark" : "light").png") }
+        for (c, name) in [(idle, "50-menu-task"), (picking, "51-menu-choose-task"), (app, "52-menu-app"), (live, "53-menu-running"), (over, "54-menu-exited")] {
+            let view = MenuFrame(content: MenuView(controller: c, showsTasks: name.hasPrefix("51"), maximumHeight: 2_000))
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), titled: false)
+        }
+        let size = CGSize(width: 980, height: 820)
+        await render(HistoryView(controller: past, selection: exited.id), size: size, to: file("55-report-exited"), title: "History")
+        await render(HistoryView(controller: past, selection: failed.id, issue: 0), size: size, to: file("56-report-status"), title: "History")
+        await render(HistoryView(controller: past, selection: launcher.id), size: size, to: file("57-report-launcher"), title: "History")
+        await render(SettingsView(controller: idle, tab: .general), size: CGSize(width: 540, height: 900), to: file("58-settings"), title: "Settings")
+    }
+    live.stop()
+    over.stop()
+}
+
 /// 72 minutes of an upload in a few seconds: the app's own controller on a clock that is moved by hand.
 @MainActor
 func replayedUpload() async -> SessionController {
