@@ -206,7 +206,7 @@ Logic lives in the two lower layers, where it can be tested without a window. Mo
 ## Tests
 
 ```sh
-scripts/test.sh                 # 301 tests, about half a minute with the build; no internet access
+scripts/test.sh                 # 305 tests, about half a minute with the build; no internet access
 scripts/check.sh all            # also the bundle, crash recovery, thread and address sanitizers
 ```
 
