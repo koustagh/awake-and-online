@@ -11,7 +11,7 @@ A free, open-source menu bar app for macOS. It keeps your Mac awake while it wor
 
 [Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · MIT license
 
-> **Version 1.1.0.** It has 279 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
+> **Version 1.2.0.** It has 301 automated tests, but only one real Mac has run it so far. A full uninterrupted night, macOS 15 on a real Mac and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
 
 ## Why it exists
 
@@ -47,7 +47,7 @@ A transfer that stays quiet after the endpoint is back:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/recovery-dark.png"><img src="docs/images/recovery-light.png" alt="A report that starts with: Endpoint responded again at 3:22 AM. Upload activity remained low for the following 14 min." width="820"></picture>
 
-<sub>All pictures show the real app, versions 1.0.0 and 1.1.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
+<sub>All pictures show the real app, versions 1.0.0 to 1.2.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
 
 ## Four modules
 
@@ -66,8 +66,6 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 
 ## Follow a task
 
-*In development, not in a release yet.*
-
 Choose one running app or command under **Task** in the menu. The session notes on its timeline when that process exits, and can end then, so the Mac may sleep again. From a terminal:
 
 ```sh
@@ -77,7 +75,7 @@ awake-and-online status
 awake-and-online stop                             # ends the session, never the command
 ```
 
-An exit is only an exit: the app doesn't know whether the work succeeded. Details and limits: [How it measures](docs/MEASUREMENTS.md#tasks).
+An exit is only an exit: the app doesn't know whether the work succeeded. More examples and exit codes: [The command line](docs/COMMAND_LINE.md). Limits: [How it measures](docs/MEASUREMENTS.md#tasks).
 
 ## What it can't do
 
@@ -92,22 +90,22 @@ An exit is only an exit: the app doesn't know whether the work succeeded. Detail
 
 | | |
 |---|---|
-| To run it | macOS 15 Sequoia or later. Developed and tested on macOS 26; **not yet tested on macOS 15** |
-| Mac | Apple silicon (arm64). Intel Macs are not supported |
+| To run it | macOS 15 Sequoia or later. Developed on macOS 26; **on macOS 15 it has run only on virtual machines** |
+| Mac | Apple silicon. **Intel is experimental:** build it from source, because Homebrew installs it only on Apple silicon. No real Intel Mac has run it yet |
 | To build it | Swift 6.4 is what it is developed with: Xcode 27 or just its Command Line Tools, on macOS 26.6 or later. Full Xcode isn't needed. Older versions: see below |
-| With Homebrew | The same as to build it, because the formula builds the app on your Mac |
+| With Homebrew | Apple silicon, macOS 26.6 and Swift 6.4, because the formula builds the app on your Mac |
 
-What has really been tried, all on one Mac (M5, macOS 26.7):
+What has really been tried. *Real Mac* is one MacBook (M5, macOS 26.7). *Virtual machine* means [GitHub's test machines](https://github.com/koustagh/awake-and-online/actions/runs/51451383721): the app builds, passes all tests, starts and recovers after a crash. They can't show sleep, the battery, permissions or how the windows look.
 
 | | Status |
 |---|---|
-| Build, all tests and start with Swift 6.4 | **Verified** |
+| Build, all tests and start with Swift 6.4 | **Verified** on a real Mac |
 | Build, all tests and start with Swift 6.2.4 from swift.org | **Verified.** On macOS 26 the controls then have the newer system look |
-| Build with Apple's tools for macOS 15 (Xcode 26.3) | Expected to work, not tried |
-| Running on macOS 15 | Expected to work, not tried |
-| Another Mac, or a Mac without a battery | Expected to work, not tried |
+| macOS 15 on Apple silicon and on Intel, Xcode 26.3 | Virtual machine only |
+| macOS 26 on Intel, Xcode 26.6 | Virtual machine only |
+| macOS 15 or Intel on a real Mac, or a Mac without a battery | **Not tried** |
 
-If you can try one of these, [please say how it went](https://github.com/koustagh/awake-and-online/issues/2).
+macOS 26 is the last version for Intel Macs, so Intel support will end with it. If you can try one of these, here is [a guide of 30 minutes](docs/TEST_ON_ANOTHER_MAC.md).
 
 ## Install
 
@@ -190,7 +188,7 @@ Logic lives in the two lower layers, where it can be tested without a window. Mo
 ## Tests
 
 ```sh
-scripts/test.sh                 # 279 tests, about half a minute with the build; no internet access
+scripts/test.sh                 # 301 tests, about half a minute with the build; no internet access
 scripts/check.sh all            # also the bundle, crash recovery, thread and address sanitizers
 ```
 

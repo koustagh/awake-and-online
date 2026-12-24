@@ -7,12 +7,14 @@ body:
     attributes:
       label: What did you test?
       options:
-        - macOS 15
+        - macOS 15 on Apple silicon
+        - An Intel Mac
         - A session of eight hours or more
         - Sleep and wake
         - Wi-Fi off and on
         - VPN or proxy
         - Session rules (low activity, low battery)
+        - Following a task, or awake-and-online run
         - Display of a locked Mac
         - Building from source on another Mac
         - VoiceOver or another accessibility setting
