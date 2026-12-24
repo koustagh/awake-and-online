@@ -326,7 +326,8 @@ public struct SessionReport: Equatable, Sendable {
         if checks > 0 {
             let silent = log?.unansweredChecks ?? s.checksFailed, errors = s.checksFailed - silent
             let notes = [offline >= 1 ? "No network for \(length(offline))" : nil, errors > 0 ? "\(errors) answered with an error" : nil].compactMap(\.self).joined(separator: ". ").nonEmpty
-            let value = silent > 0 ? "\(silent) of \(checks) checks got no answer" : checks == 1 ? "The check was answered" : "All \(checks) checks were answered"
+            // Before 0.5.0 nothing told a silent address from one that answered with an error.
+            let value = silent > 0 ? "\(silent) of \(checks) checks " + (log == nil ? "failed" : "got no answer") : checks == 1 ? "The check was answered" : "All \(checks) checks were answered"
             facts.append(Fact(kind: .connection, value: value, detail: notes, tone: silent > 0 || notes != nil ? .attention : .good))
         } else {
             let wasOn = s.modules.contains("Connectivity")

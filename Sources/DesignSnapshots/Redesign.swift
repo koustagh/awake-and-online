@@ -7,13 +7,12 @@ import SwiftUI
 /// A simulated session through the app's own recorders: one check a minute, traffic in `rate`
 /// (bytes per second up and down; nil = Network Monitor off).
 func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [], errors: Set<Int> = [], asleep: Range<Int>? = nil,
-               watch: Bool = false, rate: ((Int) -> (up: Double, down: Double)?)?) -> SessionSummary {
+               watch: Bool = false, checked: Bool = true, rate: ((Int) -> (up: Double, down: Double)?)?) -> SessionSummary {
     func at(_ seconds: Double) -> Moment { Moment(date: start + seconds, uptime: seconds) }
     var r = TimelineRecorder(at: at(0), state: .running, hasNetwork: true), log = ConnectivityTimeline(), settings = AppSettings()
     settings.transferWatchUpload = watch
     var transfer = TransferWatch(settings), up = 0.0, down = 0.0, checks = 0, lost = false, answered: Moment?
-    r.checksEnabled(every: 60)
-    log.checksRunning(every: 60, at: at(0))
+    if checked { r.checksEnabled(every: 60); log.checksRunning(every: 60, at: at(0)) }
     for step in 0..<(minutes * 6) {
         let t = Double(step) * 10, minute = step / 6
         if let asleep, step == asleep.lowerBound * 6 { r.set(.asleep, at: at(t)); log.checksPaused(.systemSleep, at: at(t)); transfer?.interrupt() }
@@ -32,7 +31,8 @@ func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [],
                 }
             }
         }
-        guard step % 6 == 0 else { continue }
+        if !checked, step % 6 == 0 { r.advance(to: at(t)) }
+        guard checked, step % 6 == 0 else { continue }
         let bad = fails.contains(minute), error = errors.contains(minute), took = bad ? 9.9 : 0.018 + Double(minute * 7919 % 23) / 1_000
         checks += 1
         r.check(reachable: !bad, succeeded: !bad && !error, status: bad ? nil : error ? 503 : 204, duration: took, at: at(t + took))
@@ -177,8 +177,9 @@ func rulesScreens(_ dir: URL) async {
 func firstScreens(_ dir: URL) async {
     let fresh: (inout AppSettings) -> Void = { $0 = AppSettings() }, monitored: (inout AppSettings) -> Void = { $0 = AppSettings(); $0.apply(.overnight) }
     let quiet = await running(makeController(configure: fresh)), watching = await running(makeController(configure: monitored))
-    let after = makeController(configure: fresh)
-    after.start(); after.stop()
+    var kept = simulated(nil, start: Calendar.current.startOfDay(for: Date()) - 3_600, minutes: 480, checked: false, rate: nil)
+    (kept.modules, kept.preset, kept.connectivityLog) = (["Keep Awake"], SessionPreset.keepAwake.rawValue, nil)
+    let after = makeController(history: [kept])
     let task = makeController(configure: monitored), candidates = FakeProcesses().candidates()
     task.follow(candidates[0])
     let upload = makeController { $0 = AppSettings(); $0.apply(.largeUpload) }
@@ -322,7 +323,7 @@ func demoFrames(_ dir: URL) async {
     // Controls have their colours only in the key window, and the first activation takes a moment.
     for dark in [false, true] {
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let menu = MenuFrame(content: MenuView(controller: idle, showsModules: true, maximumHeight: 2_000))
+        let menu = MenuFrame(content: MenuView(controller: idle, maximumHeight: 2_000))
         let window = makeWindow(menu, size: NSHostingView(rootView: menu).fittingSize, titled: false, title: "")
         for _ in 0..<30 where !window.isKeyWindow { try? await Task.sleep(for: .milliseconds(100)) }
         window.makeFirstResponder(nil)

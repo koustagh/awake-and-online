@@ -69,9 +69,9 @@ import Testing
         s.jigglerEnabled = true                                     // folded away, but never a surprise
         #expect(s.runningCaption == "Mouse Jiggler is on." && s.scopeCaption.contains("Mouse Jiggler is on."))
         s.jigglerEnabled = false
-        #expect(s.recorded == "Sleep, power" && s.scopeCaption == "Stays awake while the lid is open. Connection and traffic aren't recorded.")
+        #expect(s.recorded(hasBattery: true) == "Sleep, power" && s.recorded(hasBattery: false) == "Sleep" && s.scopeCaption == "Stays awake while the lid is open. Connection and traffic aren't recorded.")
         s.apply(.overnight)
-        #expect(s.recorded == "Sleep, power, connection, traffic" && s.scopeCaption == "Stays awake while the lid is open. Asks www.apple.com for a small page every 60 s.")
+        #expect(s.recorded(hasBattery: true) == "Sleep, power, connection, traffic" && s.scopeCaption == "Stays awake while the lid is open. Asks www.apple.com for a small page every 60 s.")
         s.networkMonitorEnabled = false
         #expect(s.scopeCaption.hasSuffix("Traffic isn't recorded."))
         s.apply(.networkDiagnostics)

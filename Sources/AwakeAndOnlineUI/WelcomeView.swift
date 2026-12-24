@@ -38,8 +38,8 @@ public struct WelcomeView: View {
         Text("Start a session and walk away. Afterwards a report shows what was observed. What should it record?")
             .multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         VStack(spacing: Brand.Space.s) {
-            option(.overnight, "Sleep, power, connection and traffic", "Recommended. While a session runs, the app asks \(host) for a small page every \(StatFormat.seconds(controller.settings.probeInterval)). That server sees your IP address, as with any website. Traffic is only counted on this Mac.")
-            option(.keepAwake, "Only sleep and power", "Nothing is contacted. The report can't say whether the connection dropped.")
+            option(.overnight, hasBattery ? "Sleep, power, connection and traffic" : "Sleep, connection and traffic", "Recommended. While a session runs, the app asks \(host) for a small page every \(StatFormat.seconds(controller.settings.probeInterval)). That server sees your IP address, as with any website. Traffic is only counted on this Mac.")
+            option(.keepAwake, hasBattery ? "Only sleep and power" : "Only sleep", "Nothing is contacted. The report can't say whether the connection dropped.")
         }
         lid
         if let error = controller.lastError { ErrorText(error) }
@@ -50,6 +50,7 @@ public struct WelcomeView: View {
         }
     }
 
+    private var hasBattery: Bool { controller.power?.percent != nil }
     private var host: String { URL(string: controller.settings.endpoint)?.host() ?? "the address in Settings" }
 
     private func option(_ value: SessionPreset, _ title: String, _ text: String) -> some View {

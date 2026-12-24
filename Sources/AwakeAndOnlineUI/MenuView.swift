@@ -366,7 +366,7 @@ public struct MenuView: View {
             Button { showsModules.toggle() } label: {
                 HStack(alignment: .firstTextBaseline, spacing: Brand.Space.l) {
                     caption("Records").frame(width: 58, alignment: .leading)
-                    Text(controller.settings.recorded).font(.system(size: 13)).foregroundStyle(Brand.text).lineLimit(1)
+                    Text(controller.settings.recorded(hasBattery: controller.power?.percent != nil)).font(.system(size: 13)).foregroundStyle(Brand.text).lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
                     if needsPermission { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Brand.warning).accessibilityLabel("Needs Accessibility permission") }
                     Image(systemName: showsModules ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Brand.text2).accessibilityHidden(true)

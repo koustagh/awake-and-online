@@ -93,8 +93,8 @@ public extension AppSettings {
     }
 
     /// What the report will be able to say: "Sleep, power, connection, traffic".
-    /// Sleep and power are always recorded, because the app sees them anyway.
-    var recorded: String { (["Sleep", "power"] + (probeEnabled ? ["connection"] : []) + (networkMonitorEnabled ? ["traffic"] : [])).joined(separator: ", ") }
+    /// Sleep and power are always recorded, because the app sees them anyway. A Mac without a battery has no power to report.
+    func recorded(hasBattery: Bool) -> String { (["Sleep"] + (hasBattery ? ["power"] : []) + (probeEnabled ? ["connection"] : []) + (networkMonitorEnabled ? ["traffic"] : [])).joined(separator: ", ") }
 
     /// The next session in one or two sentences: the lid, who is contacted, and what the report will miss.
     var scopeCaption: String {
