@@ -6,6 +6,7 @@ Versions before 1.0.0 were never published. Their source isn't in this repositor
 
 - Requirements say what ran on a real Mac and what only on virtual machines: macOS 15 and Intel build, pass all tests and start there. Intel is experimental and only from source.
 - A guide for trying the app on macOS 15 or an Intel Mac.
+- The README says which Macs can install the app, what to switch on for a first session, and what common installation errors mean.
 
 ## 1.1.0 (23 December 2026)
 

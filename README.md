@@ -95,6 +95,14 @@ macOS 26 is the last version for Intel Macs, so Intel support will end with it. 
 
 ## Install
 
+**Can this Mac install it?** Look under Apple menu › About This Mac.
+
+| Your Mac | Homebrew |
+|---|---|
+| Apple silicon, macOS 26.6 or later | **Yes**, with the Command Line Tools 27 or Xcode 27. Both are free |
+| Apple silicon, older macOS | Not yet. Building from source worked on macOS 15, on virtual machines only |
+| Intel | No. From source it's an experiment |
+
 With [Homebrew](https://brew.sh):
 
 ```sh
@@ -111,6 +119,15 @@ Homebrew downloads the source of the release, checks it and builds the app on yo
 | Uninstall | Quit the app, then `brew uninstall awake-and-online`, and delete the link in Applications if you made one. Settings and history stay: see [Privacy](#privacy) |
 
 There's no ready-made download, because without an Apple Developer membership I can't have a build notarized. macOS would block it, and you'd have to trust a file that Apple hasn't checked. A copy built on your own Mac doesn't have that problem. A way without developer tools is [postponed](https://github.com/koustagh/awake-and-online/issues/3). More: [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
+If it doesn't work, see [Troubleshooting](#troubleshooting).
+
+### Your first session
+
+1. Click the icon in the menu bar. There is no Dock icon.
+2. Leave **Keep Awake** on. To see your connection and traffic in the report too, switch on **Connectivity** and **Network Monitor**: at first they are off, and what wasn't recorded can't be shown later.
+3. Choose how long, and press **Start Session**. Leave the lid open.
+4. When it has ended, choose **Report** in the menu.
 
 ### Build from source
 
@@ -181,9 +198,15 @@ The tests use fakes for the network, the clock, the pointer, the battery and the
 
 ## Troubleshooting
 
+**Homebrew says it needs Swift 6.4.** Apple's tools are too old. Install the Command Line Tools 27 in System Settings › General › Software Update. If they aren't offered, update macOS to 26.6 or later first.
+
+**Homebrew says it needs a newer macOS or the arm64 architecture.** Homebrew can't install it on this Mac yet, and nothing was installed. See [Requirements](#requirements).
+
+**It starts, but no window opens.** That's normal: look for the icon at the top right. On a MacBook with a notch, a full menu bar can hide it. Quit another menu bar app and look again.
+
 **macOS says the app can't be opened.** That happens to a copy that was downloaded or sent from another Mac. I don't publish ready-made builds, so [build your own](#build-from-source).
 
-**Mouse Jiggler asks for Accessibility although the switch is on.** The switch belongs to an earlier build. In System Settings › Privacy & Security › Accessibility, select the app, remove it with **−** and add it again with **+**. Settings › Mouse shows which copy is running. If you build often, use a [stable local signature](docs/DISTRIBUTION.md#a-stable-signature-for-development).
+**Mouse Jiggler asks for Accessibility although the switch is on.** The switch belongs to an earlier build. In System Settings › Privacy & Security › Accessibility, select the app, remove it with **−** and add it again with **+**. `open "$(brew --prefix)/opt/awake-and-online"` shows the copy from Homebrew. Settings › Mouse shows which copy is running. If you build often, use a [stable local signature](docs/DISTRIBUTION.md#a-stable-signature-for-development).
 
 **Is Keep Awake working?** During a session, `pmset -g assertions | grep "Awake & Online"` shows the assertion. After Stop, it's gone.
 
