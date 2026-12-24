@@ -56,10 +56,10 @@ public extension ConnectivityStatus {
     /// Menu wording. Reachable means an HTTP response, not a connected VPN.
     var headline: String {
         switch self {
-        case .off: "Connectivity off"
+        case .off: "Connection not checked"
         case .waiting: "Waiting for the first check"
-        case .checking: "Checking endpoint…"
-        case .reachable: "Endpoint responding"
+        case .checking: "Checking the connection…"
+        case .reachable: "Last check was answered"
         case .unreachable: "Last check got no response"
         }
     }
@@ -194,4 +194,6 @@ public extension SessionDisplay {
 
 public extension String {
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+    /// nil when it is empty.
+    var nonEmpty: String? { isEmpty ? nil : self }
 }

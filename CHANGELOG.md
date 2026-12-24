@@ -4,12 +4,19 @@ Versions before 1.0.0 were never published. Their source isn't in this repositor
 
 ## 1.2.0 (not released yet)
 
-A session can now belong to a task. This is my own idea of what was missing, not a request, so I'd like to hear whether it helps you.
+Starting a session is one choice now, the report answers the main questions first, and a session can belong to a task. This is my own idea of what was missing, not a request, so I'd like to hear whether it helps you.
 
 ### Added
-- **Task**: a session can follow one running app or command. Its exit is an event on the timeline and in the report, and *End when the task exits* is a new Session Rule. Off by default. See [what it can and can't know](docs/MEASUREMENTS.md#tasks).
+- **Task**: a session can follow one running app or command. Its exit is an event on the timeline and in the report, and the session can end with it. Nothing is followed until you choose it. See [what it can and can't know](docs/MEASUREMENTS.md#tasks).
 - **From the terminal**: `awake-and-online start`, `status`, `stop` and `run -- command`. Without arguments it still opens the app.
 - **Time left** in the menu bar for sessions with an end time, as an option.
+
+### Changed
+- **The menu starts with the kind of session**: Keep Awake, Monitored or Task, and the other presets behind the three dots. One line says what will happen, and names the address the app asks. The switches are folded under *Records*.
+- **The first window** offers to start a first session and lets you choose what it records. Nothing is chosen or contacted for you. It isn't shown after an update.
+- **The report answers the same questions for every session**: did the Mac stay awake, how were the connection, traffic and power, what happened to the task, why did it end. What wasn't recorded says so. A session that only kept the Mac awake no longer says "Nothing unusual was observed", because it didn't look.
+- *Overnight monitoring* is now *Monitored session*, and Keep Awake alone is a preset instead of *Custom*. Your switches and settings stay as they were.
+- A session without a name takes the name of its task.
 
 ### Documentation
 - Requirements say what ran on a real Mac and what only on virtual machines: macOS 15 and Intel build, pass all tests and start there. Intel is experimental and only from source.

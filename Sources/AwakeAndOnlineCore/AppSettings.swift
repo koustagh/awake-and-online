@@ -27,9 +27,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var batteryProtectionEnabled = false
     public var batteryLimit = 20
 
-    /// Off by default: ends the session when the followed app or command exits. Which one that is belongs to
-    /// one session and is never stored: after a restart its process number means nothing.
-    public var endsWhenTaskExits = false
+    /// Ends the session when the followed app or command exits. It does nothing until somebody chooses one, and
+    /// which one belongs to one session and is never stored: after a restart its process number means nothing.
+    public var endsWhenTaskExits = true
 
     /// Also prevents display sleep (off by default: only idle system sleep is prevented).
     public var keepDisplayAwake = false

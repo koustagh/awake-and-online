@@ -5,8 +5,8 @@ import SwiftUI
 /// processes is read when it opens, never before and never repeatedly.
 struct TaskRow: View {
     @Bindable var controller: SessionController
-    /// Only the review tool opens it by itself.
-    @State var candidates: [SessionTask]?
+    /// The open list; nil while it is closed.
+    @Binding var candidates: [SessionTask]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -14,7 +14,7 @@ struct TaskRow: View {
                 Text("Task").font(.system(size: 13)).foregroundStyle(Brand.text2).frame(width: 58, alignment: .leading)
                 Button { candidates = candidates == nil ? controller.taskCandidates() : nil } label: {
                     HStack(spacing: Brand.Space.xs) {
-                        Text(controller.task?.name ?? "None").foregroundStyle(controller.task == nil ? Brand.text2 : Brand.text).lineLimit(1).truncationMode(.middle)
+                        Text(controller.task?.name ?? prompt).foregroundStyle(controller.task == nil ? Brand.accent : Brand.text).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: Brand.Space.xs)
                         if controller.state != .stopped, let log = controller.taskLog {
                             Text(TaskDisplay.status(log, isRunning: true)).font(.system(size: 12)).foregroundStyle(log.endedBadly ? Brand.warning : Brand.text2)
@@ -39,8 +39,9 @@ struct TaskRow: View {
                 }
             }
         }
-        .onChange(of: controller.state) { candidates = nil }
     }
+
+    private let prompt = "Choose an app or command…"
 
     private var value: String {
         guard let task = controller.task else { return "None" }
@@ -51,7 +52,7 @@ struct TaskRow: View {
         let commands = all.filter { $0.kind == .command }, apps = all.filter { $0.kind == .app }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                row("None", nil, isSelected: controller.task == nil) { choose(nil) }
+                if controller.task != nil { row("None", nil, isSelected: false) { choose(nil) } }
                 section("In a terminal", commands)
                 section("Apps", apps)
             }

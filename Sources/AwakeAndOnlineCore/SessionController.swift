@@ -267,7 +267,7 @@ public final class SessionController {
         if reason == .timerExpired, let summary = lastSummary {
             notify("\(summary.title) completed", SessionReport.headline(summary).text)
         } else if let automatic, let summary = lastSummary {
-            notify("\(summary.title): \(automatic.title.lowercasedFirst)", automatic.explanation)
+            notify("\(summary.name ?? "Session"): \(automatic.title.lowercasedFirst)", automatic.explanation)
         }
     }
 

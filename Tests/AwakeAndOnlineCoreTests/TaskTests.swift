@@ -76,7 +76,7 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     }
 
     @Test func offByDefaultAndTheExitIsOnlyRecorded() throws {
-        #expect(!AppSettings().endsWhenTaskExits)
+        #expect(AppSettings().endsWhenTaskExits)                    // it does nothing without a task
         let c = controller { $0.endsWhenTaskExits = false }, ffmpeg = task()
         c.follow(ffmpeg)
         c.start()
@@ -260,13 +260,14 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
     @Test func olderSettingsAndHistoryStillLoad() throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"keepAwakeEnabled":true,"batteryLimit":30}"#.utf8))
-        #expect(settings.batteryLimit == 30 && !settings.endsWhenTaskExits && !settings.menuBarShowsTime)
+        #expect(settings.batteryLimit == 30 && settings.endsWhenTaskExits && !settings.menuBarShowsTime)
         let damaged = try JSONDecoder().decode(TaskLog.self, from: Data(#"{"name":7,"exitStatus":"x"}"#.utf8))
         #expect(damaged.name == "Task" && damaged.exitStatus == nil)
     }
 
     @Test func rulesInOneLine() {
         var s = AppSettings()
+        s.endsWhenTaskExits = false
         #expect(SessionRules.summary(s, task: task()) == nil)
         s.endsWhenTaskExits = true
         #expect(SessionRules.summary(s) == nil)

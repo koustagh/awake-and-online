@@ -52,9 +52,9 @@ public struct SessionSummary: Codable, Equatable, Identifiable, Sendable {
     var endedBecauseOfLowActivity: Bool { automaticEnd?.kind == .lowActivity }
     var endedWithTask: Bool { automaticEnd?.kind == .taskExited && task != nil }
 
-    /// The name, or the preset it was started with.
+    /// The name, the task, or the preset it was started with.
     public var title: String {
-        name ?? preset.flatMap(SessionPreset.init(rawValue:)).flatMap { $0 == .custom ? nil : $0.title } ?? "Session"
+        name ?? task?.name ?? preset.flatMap(SessionPreset.init(rawValue:)).flatMap { $0 == .custom ? nil : $0.title } ?? "Session"
     }
 
     public var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }

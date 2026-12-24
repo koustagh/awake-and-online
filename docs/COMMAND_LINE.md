@@ -44,7 +44,13 @@ awake-and-online run --name "photo backup" -- rsync -a ~/Pictures/ /Volumes/Back
 if awake-and-online run -- ./export.sh; then echo "finished"; else echo "failed or not started"; fi
 ```
 
-**Something that already runs.** Choose it under *Task* in the menu. Its exit is recorded, but not its status: macOS tells that only to the program that started it.
+**A coding agent or another interactive tool,** such as Claude Code or Codex. It keeps the terminal, so typing, colours and Ctrl-C work as usual. The session ends when you quit the tool, not when it finishes answering.
+
+```sh
+awake-and-online run --name "agent" -- claude
+```
+
+**Something that already runs.** Choose *Task* in the menu and then the app or command. Its exit is recorded, but not its status: macOS tells that only to the program that started it.
 
 ## Exit codes
 

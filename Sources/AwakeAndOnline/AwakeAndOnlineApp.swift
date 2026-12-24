@@ -52,7 +52,7 @@ struct AwakeAndOnlineApp: App {
 
         // Shown once, at the first launch; closing it any way counts as seen.
         Window("Welcome to Awake & Online", id: "welcome") {
-            WelcomeView { dismissWindow(id: "welcome") }
+            WelcomeView(controller: appDelegate.controller) { dismissWindow(id: "welcome") }
                 .onAppear { NSApp.activate() }
                 .onDisappear { store.welcomeShown = true }
         }

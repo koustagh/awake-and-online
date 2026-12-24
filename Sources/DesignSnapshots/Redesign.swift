@@ -172,6 +172,43 @@ func rulesScreens(_ dir: URL) async {
 }
 
 /// Task sessions (1.2.0), light and dark: before, during and after.
+/// What somebody sees in the first minutes, with the settings of a new installation.
+@MainActor
+func firstScreens(_ dir: URL) async {
+    let fresh: (inout AppSettings) -> Void = { $0 = AppSettings() }, monitored: (inout AppSettings) -> Void = { $0 = AppSettings(); $0.apply(.overnight) }
+    let quiet = await running(makeController(configure: fresh)), watching = await running(makeController(configure: monitored))
+    let after = makeController(configure: fresh)
+    after.start(); after.stop()
+    let task = makeController(configure: monitored), candidates = FakeProcesses().candidates()
+    task.follow(candidates[0])
+    let upload = makeController { $0 = AppSettings(); $0.apply(.largeUpload) }
+    let night = simulated(nil, start: Calendar.current.startOfDay(for: Date()) - 3_600, minutes: 480, rate: { (wave($0), wave($0) / 4) })
+    let full = makeController(history: [night])
+    for dark in [false, true] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func file(_ name: String) -> URL { dir.appending(path: "\(name)-\(dark ? "dark" : "light").png") }
+        func menu(_ c: SessionController, _ name: String, modules: Bool = false, tasks: Bool = false) async {
+            let view = MenuFrame(content: MenuView(controller: c, showsModules: modules, showsTasks: tasks, maximumHeight: 2_000))
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), titled: false)
+        }
+        for (started, name) in [(false, "60-welcome"), (true, "61-welcome-running")] {
+            let view = WelcomeView(controller: makeController(configure: fresh), hasStarted: started) {}
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), title: "Welcome")
+        }
+        await menu(makeController(configure: fresh), "62-menu-keep-awake")
+        await menu(makeController(configure: monitored), "63-menu-monitored")
+        await menu(makeController(configure: monitored), "64-menu-switches", modules: true)
+        await menu(makeController(configure: monitored), "65-menu-task-list", tasks: true)
+        await menu(task, "66-menu-task")
+        await menu(upload, "67-menu-upload")
+        await menu(quiet, "68-running-keep-awake")
+        await menu(watching, "69-running-monitored")
+        let size = CGSize(width: 980, height: 820)
+        await render(HistoryView(controller: after, selection: after.history.first?.id), size: size, to: file("70-report-keep-awake"), title: "History")
+        await render(HistoryView(controller: full, selection: night.id), size: size, to: file("71-report-monitored"), title: "History")
+    }
+}
+
 @MainActor
 func taskScreens(_ dir: URL) async {
     let start = Calendar.current.startOfDay(for: Date()) - 3_600

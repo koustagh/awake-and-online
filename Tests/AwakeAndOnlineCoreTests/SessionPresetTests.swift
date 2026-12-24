@@ -5,7 +5,7 @@ import Testing
 @Suite struct SessionPresetTests {
     @Test func noPresetSwitchesTheMouseJigglerOn() {
         #expect(SessionPreset.allCases.allSatisfy { $0.modules?.jiggler != true })
-        #expect(Set(SessionPreset.allCases.compactMap(\.modules?.summary)).count == 4)  // none hides another
+        #expect(Set(SessionPreset.allCases.compactMap(\.modules?.summary)).count == 5)  // none hides another
     }
 
     @Test func aPresetChangesOnlyTheSwitches() {
@@ -34,7 +34,7 @@ import Testing
 
     @Test func flippingASwitchLeadsToCustomAndIsRemembered() throws {
         var s = AppSettings()
-        #expect(s.preset == .custom && s.presetCaption == nil)       // new users keep their defaults
+        #expect(s.preset == .keepAwake)                             // nothing is contacted without a choice
         s.apply(.overnight)
         s.networkMonitorEnabled = false
         #expect(s.preset == .custom)
@@ -61,6 +61,34 @@ import Testing
         s.schedule.enabled = true
         s.apply(.networkDiagnostics)
         #expect(s.presetCaption == "Switches on Connectivity, Network Monitor. Scheduled sessions use it too.")
+    }
+
+    @Test func theMenuSaysWhoIsContactedAndWhatTheReportWillMiss() {
+        var s = AppSettings()
+        #expect(s.runningCaption == nil)
+        s.jigglerEnabled = true                                     // folded away, but never a surprise
+        #expect(s.runningCaption == "Mouse Jiggler is on." && s.scopeCaption.contains("Mouse Jiggler is on."))
+        s.jigglerEnabled = false
+        #expect(s.recorded == "Sleep, power" && s.scopeCaption == "Stays awake while the lid is open. Connection and traffic aren't recorded.")
+        s.apply(.overnight)
+        #expect(s.recorded == "Sleep, power, connection, traffic" && s.scopeCaption == "Stays awake while the lid is open. Asks www.apple.com for a small page every 60 s.")
+        s.networkMonitorEnabled = false
+        #expect(s.scopeCaption.hasSuffix("Traffic isn't recorded."))
+        s.apply(.networkDiagnostics)
+        #expect(s.scopeCaption.hasPrefix("The Mac may go to sleep."))
+        s.endpoint = ""
+        #expect(s.scopeCaption.contains("No address to check is set."))
+    }
+
+    /// Settings of 1.0.0 and 1.1.0 know nothing of the new kinds. Every switch stays as it was.
+    @Test func anUpdateSwitchesNothingOn() throws {
+        for (json, preset) in [(#"{"keepAwakeEnabled":true,"probeEnabled":false,"networkMonitorEnabled":false}"#, SessionPreset.keepAwake),
+                               (#"{"keepAwakeEnabled":true,"jigglerEnabled":true}"#, .custom),
+                               (#"{"keepAwakeEnabled":true,"probeEnabled":true,"networkMonitorEnabled":true,"sessionName":"Backup","endpoint":"https://example.test/"}"#, .overnight)] {
+            let s = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+            #expect(s.preset == preset && s.probeEnabled == json.contains(#""probeEnabled":true"#) && s.networkMonitorEnabled == json.contains(#""networkMonitorEnabled":true"#))
+            #expect(!s.notificationsEnabled && !s.batteryProtectionEnabled && !s.isAutoStopActive && s.durationPreset == .unlimited)
+        }
     }
 
     @MainActor @Test func choosingAPresetStartsNothing() async {

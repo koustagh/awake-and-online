@@ -59,7 +59,7 @@ Gatekeeper must be on: `spctl --status` says `assessments enabled`. If not, choo
 
 ### Tasks
 
-1. **Follow a command.** In Terminal: `sleep 120`. In the menu choose it under *Task*, switch on the end rule, start. The menu names the task. When it exits, the session ends, and the report and History say why and that the exit status isn't known.
+1. **Follow a command.** In Terminal: `sleep 120`. In the menu choose *Task* and then the command, start. The menu names the task. When it exits, the session ends, and the report and History say why and that the exit status isn't known.
 2. **Follow an app.** Choose TextEdit without the end rule, start, quit TextEdit. The exit is on the timeline and the session goes on.
 3. **Sleep in between.** `awake-and-online run -- sleep 300`, then *Apple menu › Sleep* for two minutes. The report shows the sleep and the exit after it.
 4. **Time left.** Switch it on in Settings and start 10 minutes. The menu bar counts down by minutes and is empty without a session.

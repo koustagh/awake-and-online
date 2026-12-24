@@ -58,7 +58,7 @@ import Testing
         attempts(c, .moved, 5); attempts(c, .userActive, 5); attempts(c, .notMoved, 1)
         c.stop()
         let r = SessionReport(c.latestSession!.summary)
-        #expect(r.tone == .good && r.detail == "The Mac stayed awake.")
+        #expect(r.tone == .good && r.headline == "The Mac stayed awake.")
         c.start()
         attempts(c, .moved, 5); attempts(c, .needsPermission, 1)
         #expect(SessionReport(c.latestSession!.summary, isRunning: true).headline == "Mouse Jiggler didn't work for part of the session.")

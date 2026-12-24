@@ -24,13 +24,15 @@ public struct ModuleSelection: Codable, Equatable, Sendable {
 /// Presets never touch the duration, the schedule, intervals, endpoints or notifications,
 /// never start a session, and never switch Mouse Jiggler on: none of these needs it.
 public enum SessionPreset: String, CaseIterable, Identifiable, Sendable {
-    case overnight, largeUpload, largeDownload, networkDiagnostics, custom
+    /// `keepAwake` since 1.2.0. The raw values are stored in the history: never rename one.
+    case keepAwake, overnight, largeUpload, largeDownload, networkDiagnostics, custom
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
-        case .overnight: "Overnight monitoring"
+        case .keepAwake: "Keep Awake session"
+        case .overnight: "Monitored session"
         case .largeUpload: "Large upload"
         case .largeDownload: "Large download"
         case .networkDiagnostics: "Network diagnostics"
@@ -38,9 +40,22 @@ public enum SessionPreset: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// For the narrow buttons in the menu.
+    public var shortTitle: String {
+        switch self {
+        case .keepAwake: "Keep Awake"
+        case .custom: title
+        case .overnight: "Monitored"
+        case .largeUpload: "Upload"
+        case .largeDownload: "Download"
+        case .networkDiagnostics: "Network"
+        }
+    }
+
     /// nil for Custom.
     public var modules: ModuleSelection? {
         switch self {
+        case .keepAwake: ModuleSelection(keepAwake: true)
         case .overnight: ModuleSelection(keepAwake: true, connectivity: true, networkMonitor: true)
         case .largeUpload: ModuleSelection(keepAwake: true, connectivity: true, networkMonitor: true, watchUpload: true)
         case .largeDownload: ModuleSelection(keepAwake: true, connectivity: true, networkMonitor: true, watchDownload: true)
@@ -75,6 +90,37 @@ public extension AppSettings {
         if !watchedDirections.isEmpty, !notificationsEnabled { text += " Notifications are off, so low activity is only recorded." }
         if schedule.enabled { text += " Scheduled sessions use it too." }
         return text
+    }
+
+    /// What the report will be able to say: "Sleep, power, connection, traffic".
+    /// Sleep and power are always recorded, because the app sees them anyway.
+    var recorded: String { (["Sleep", "power"] + (probeEnabled ? ["connection"] : []) + (networkMonitorEnabled ? ["traffic"] : [])).joined(separator: ", ") }
+
+    /// The next session in one or two sentences: the lid, who is contacted, and what the report will miss.
+    var scopeCaption: String {
+        var parts = [keepAwakeEnabled ? "Stays awake while the lid is open." : "The Mac may go to sleep."]
+        if jigglerEnabled { parts.append("Mouse Jiggler is on.") }
+        if probeEnabled {
+            let host = URL(string: endpoint)?.host().flatMap { $0.isEmpty ? nil : $0 }
+            parts.append(host.map { "Asks \($0) for a small page every \(StatFormat.seconds(probeInterval))." } ?? "No address to check is set.")
+        }
+        if let missing = Self.missing(connection: !probeEnabled, traffic: !networkMonitorEnabled) { parts.append("\(missing.text) \(missing.isPlural ? "aren't" : "isn't") recorded.") }
+        return parts.joined(separator: " ")
+    }
+
+    /// During a session, while the switches are folded away: only what "Records" doesn't show and could surprise.
+    var runningCaption: String? {
+        [keepAwakeEnabled ? nil : "The Mac may go to sleep.", jigglerEnabled ? "Mouse Jiggler is on." : nil].compactMap(\.self).joined(separator: " ").nonEmpty
+    }
+
+    /// "Connection and traffic", for the menu and the report.
+    static func missing(connection: Bool, traffic: Bool) -> (text: String, isPlural: Bool)? {
+        switch (connection, traffic) {
+        case (true, true): ("Connection and traffic", true)
+        case (true, false): ("The connection", false)
+        case (false, true): ("Traffic", false)
+        case (false, false): nil
+        }
     }
 
     /// What the switches in the menu don't show; nil when there is nothing.

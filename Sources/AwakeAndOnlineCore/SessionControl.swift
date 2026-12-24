@@ -68,7 +68,7 @@ public extension SessionController {
         if let rules = SessionRules.summary(settings, task: task) { ends.append(rules) }
         lines.append("Ends: " + (ends.isEmpty ? "when you stop it" : ends.joined(separator: ", or ")))
         lines.append("Keep Awake: " + (keepAwakeHeld != nil ? "on" : settings.keepAwakeEnabled ? "paused" : "off"))
-        if settings.probeEnabled { lines.append("Endpoint: " + SessionDisplay.connectivityHeadline(connectivity, enabled: true)) }
+        if settings.probeEnabled { lines.append("Connection: " + SessionDisplay.connectivityHeadline(connectivity, enabled: true)) }
         return lines.joined(separator: "\n")
     }
 }

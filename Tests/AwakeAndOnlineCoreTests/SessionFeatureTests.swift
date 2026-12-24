@@ -90,7 +90,7 @@ private struct Harness {
         h.controller.clockChanged()
         #expect(h.controller.state == .stopped && !h.keepAwake.isActive && h.controller.endsAt == nil)
         #expect(h.controller.history.first?.endReason == .timerExpired)
-        #expect(h.notifier.posts == ["Session completed"])
+        #expect(h.notifier.posts == ["Keep Awake session completed"])
     }
 
     @Test func sleepingPastTheEndStopsOnWake() {

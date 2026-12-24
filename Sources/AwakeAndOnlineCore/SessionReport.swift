@@ -21,6 +21,18 @@ public struct SessionReport: Equatable, Sendable {
         public var id: String { kind.rawValue + title }
     }
 
+    /// One question that the report always answers, or says that it can't.
+    public struct Fact: Equatable, Sendable, Identifiable {
+        public enum Kind: String, Sendable { case mac = "Mac", connection = "Connection", traffic = "Traffic", power = "Power", task = "Task", end = "End" }
+        public var kind: Kind
+        public var value: String
+        public var detail: String?
+        public var tone: Tone
+        public var id: Kind { kind }
+        /// It wasn't watched. That is never the same as "nothing happened".
+        public var isMissing = false
+    }
+
     /// One line of the course of the session.
     public struct Entry: Equatable, Sendable, Identifiable {
         public var id: Int
@@ -48,6 +60,7 @@ public struct SessionReport: Equatable, Sendable {
     public let tone: Tone
     public let isRunning: Bool
     public let findings: [Finding]
+    public let facts: [Fact]
     public let entries: [Entry]
     /// Less important ones that are only in the timeline.
     public let hiddenEntries: Int
@@ -77,6 +90,7 @@ public struct SessionReport: Equatable, Sendable {
         transfer = s.macTransfer
 
         findings = Self.findings(s, isRunning: isRunning, time: time, display: display)
+        facts = Self.facts(s, isRunning: isRunning, time: time)
         limits = Self.limits(s)
         (entries, hiddenEntries) = Self.entries(s, isRunning: isRunning, time: time)
         issues = SessionIssue.find(in: s)
@@ -100,7 +114,8 @@ public struct SessionReport: Equatable, Sendable {
     private static func status(_ findings: [Finding], _ issues: [SessionIssue], _ s: SessionSummary) -> String {
         let serious = findings.filter { $0.tone.rawValue >= Tone.attention.rawValue }
         guard let first = serious.first else {
-            return findings.contains { $0.kind == .totalsOnly } ? "Only totals recorded" : "No issues detected"
+            if findings.contains(where: { $0.kind == .totalsOnly }) { return "Only totals recorded" }
+            return findings.map(\.title) == [Self.stayedAwakeTitle] ? "Stayed awake" : "No issues detected"
         }
         if first.kind == .endedUnexpectedly { return first.title }
         if serious.count == 1, first.kind == .unreachable, let log = s.connectivityLog, !log.interruptions.contains(where: { $0.failedChecks > 1 }) {
@@ -122,10 +137,10 @@ public struct SessionReport: Equatable, Sendable {
     private static func outcome(_ s: SessionSummary, _ findings: [Finding], isRunning: Bool, time: (Date) -> String,
                                 display: ConnectivityDisplay) -> (headline: String, detail: String?, tone: Tone) {
         let short = headline(findings), log = s.connectivityLog
-        let total = s.timeline?.buckets.reduce(TimelineBucket(), +)
-        let stayedAwake = !isRunning && total.map { $0.asleep < 1 && $0.running >= Float(s.timeline?.length ?? 0) * 0.99 - 2 } == true
+        let stayedAwake = !isRunning && Self.stayedAwake(s)
         let displayOff = s.displayOffDuration.flatMap { off in s.displayOffAt.flatMap { off >= 1 ? " Its display turned off at \(time($0)) and was off for \(ConnectivityDisplay.duration(off))." : nil } }
-        let stayed = stayedAwake ? "The Mac stayed awake." + (displayOff ?? "") : nil
+        let isHeadline = short.0 == Self.stayedAwakeTitle
+        let stayed = stayedAwake ? ((isHeadline ? "" : "The Mac stayed awake.") + (displayOff ?? "")).trimmingCharacters(in: .whitespaces).nonEmpty : nil
         // Something else may be the headline: why the session ended still belongs here.
         let ending = s.endedWithTask && short.1 != .neutral && s.task?.endedBadly != true ? "The session ended when \(s.task?.name ?? "the task") exited." : nil
         let awake = [stayed, ending].compactMap(\.self).isEmpty ? nil : [stayed, ending].compactMap(\.self).joined(separator: " ")
@@ -258,8 +273,13 @@ public struct SessionReport: Equatable, Sendable {
             let checks = s.checksSucceeded + s.checksFailed
             let answered = checks > 0 ? "All \(checks) checks were answered." : nil
             if timeline != nil {
+                let missing = AppSettings.missing(connection: !s.modules.contains("Connectivity"), traffic: !s.modules.contains("Network Monitor"))
+                let unseen = missing.map { "\($0.text) \($0.isPlural ? "weren't" : "wasn't") recorded." }
+                let detail = [answered, unseen].compactMap(\.self).joined(separator: " ").nonEmpty
+                // Only sleep was watched, so that is all it says.
+                let onlySleep = !isRunning && missing?.isPlural == true && Self.stayedAwake(s)
                 found.insert(Finding(kind: .nothingUnusual, tone: .good,
-                                     title: isRunning ? "Nothing unusual so far" : "Nothing unusual was observed", detail: answered), at: 0)
+                                     title: onlySleep ? Self.stayedAwakeTitle : isRunning ? "Nothing unusual so far" : "Nothing unusual was observed", detail: detail), at: 0)
             } else if log != nil {
                 found.insert(Finding(kind: .nothingUnusual, tone: .good, title: "Every check got a response", detail: answered), at: 0)
             } else {
@@ -268,6 +288,75 @@ public struct SessionReport: Equatable, Sendable {
             }
         }
         return found
+    }
+
+    private static let stayedAwakeTitle = "The Mac stayed awake"
+
+    /// Seen awake for the whole session, not only "no sleep noticed".
+    private static func stayedAwake(_ s: SessionSummary) -> Bool {
+        guard let timeline = s.timeline, timeline.length >= 1 else { return false }
+        let total = timeline.buckets.reduce(TimelineBucket(), +)
+        return total.asleep < 1 && total.running >= Float(timeline.length) * 0.99 - 2
+    }
+
+    // MARK: Facts
+
+    /// The same questions in the same order for every session.
+    private static func facts(_ s: SessionSummary, isRunning: Bool, time: (Date) -> String) -> [Fact] {
+        func length(_ seconds: some BinaryFloatingPoint) -> String { ConnectivityDisplay.duration(Double(seconds)) }
+        var facts: [Fact] = []
+        let timeline = s.timeline.flatMap { $0.length >= 1 ? $0 : nil }, total = timeline?.buckets.reduce(TimelineBucket(), +), log = s.connectivityLog
+
+        if let timeline, let total {
+            let gap = max(0, timeline.length - Double(total.running + total.asleep + total.inactive))
+            let notes = [gap > 2 ? "Nothing recorded for \(length(gap))" : nil, total.inactive >= 1 ? "Paused for \(length(total.inactive)) while another user was active" : nil]
+                .compactMap(\.self).joined(separator: ". ").nonEmpty
+            if total.asleep >= 1 {
+                facts.append(Fact(kind: .mac, value: "Asleep for \(length(total.asleep))", detail: notes, tone: s.modules.contains("Keep Awake") ? .attention : .neutral))
+            } else {
+                facts.append(Fact(kind: .mac, value: stayedAwake(s) ? (isRunning ? "Awake so far" : "Stayed awake") : "No sleep seen", detail: notes, tone: gap > 2 ? .attention : notes == nil ? .good : .neutral))
+            }
+        } else if let asleep = log?.unmonitored(.systemSleep), asleep >= 1 {
+            facts.append(Fact(kind: .mac, value: "Asleep for \(length(asleep))", tone: .attention))
+        } else {
+            facts.append(Fact(kind: .mac, value: "Not recorded", tone: .neutral, isMissing: true))
+        }
+
+        let checks = s.checksSucceeded + s.checksFailed, offline = Double(total?.offline ?? 0)
+        if checks > 0 {
+            let silent = log?.unansweredChecks ?? s.checksFailed, errors = s.checksFailed - silent
+            let notes = [offline >= 1 ? "No network for \(length(offline))" : nil, errors > 0 ? "\(errors) answered with an error" : nil].compactMap(\.self).joined(separator: ". ").nonEmpty
+            let value = silent > 0 ? "\(silent) of \(checks) checks got no answer" : checks == 1 ? "The check was answered" : "All \(checks) checks were answered"
+            facts.append(Fact(kind: .connection, value: value, detail: notes, tone: silent > 0 || notes != nil ? .attention : .good))
+        } else {
+            let wasOn = s.modules.contains("Connectivity")
+            facts.append(Fact(kind: .connection, value: wasOn ? "No check finished" : "Not recorded", detail: offline >= 1 ? "No network for \(length(offline))" : nil, tone: .neutral, isMissing: true))
+        }
+
+        if let transfer = s.macTransfer {
+            facts.append(Fact(kind: .traffic, value: "\(StatFormat.bytes(transfer.up)) up, \(StatFormat.bytes(transfer.down)) down", detail: "All apps together", tone: .neutral))
+        } else {
+            facts.append(Fact(kind: .traffic, value: s.modules.contains("Network Monitor") ? "Not measured" : "Not recorded", tone: .neutral, isMissing: true))
+        }
+
+        // A Mac without a battery and an older session have nothing to say here.
+        if let power = s.power {
+            let n = power.disconnections, range = "Battery \(power.startPercent)% to \(power.endPercent)%" + (power.lowestPercent < min(power.startPercent, power.endPercent) ? ", lowest \(power.lowestPercent)%" : "")
+            let value = n > 0 ? "Adapter disconnected " + (n == 1 ? "once" : "\(n) times") : power.startedOnBattery ? "On battery at the start" : "On the power adapter"
+            facts.append(Fact(kind: .power, value: value, detail: range, tone: .neutral))
+        }
+
+        if let task = s.task {
+            let isKnown = task.exitedAt != nil
+            facts.append(Fact(kind: .task, value: "\(task.name): " + TaskDisplay.status(task, isRunning: isRunning, time: time).lowercasedFirst,
+                              detail: isKnown && TaskDisplay.result(task) == nil ? "Exit status not known" : nil, tone: task.endedBadly ? .attention : .neutral))
+        }
+
+        if !isRunning {
+            facts.append(Fact(kind: .end, value: s.endTitle, detail: s.isIncomplete == true ? "Last saved at \(time(s.end))" : nil,
+                              tone: s.isIncomplete == true ? .problem : s.automaticEnd?.kind == .lowBattery ? .attention : .neutral))
+        }
+        return facts
     }
 
     /// "make exited with status 2", "ffmpeg exited", "Xcode didn't exit during the session"
@@ -420,8 +509,7 @@ public struct SessionReport: Equatable, Sendable {
         var lines = [title, "\(period) · \(StatFormat.compactDuration(duration))" + (paused >= 1 ? " (\(StatFormat.compactDuration(paused)) paused)" : ""), "", headline]
         if let detail { lines.append(detail) }
         lines.append("")
-        if checks > 0 { lines.append("Endpoint checks: \(answeredWell) of \(checks) succeeded" + (availability.map { " (\(StatFormat.percent($0)))" } ?? "")) }
-        if let transfer { lines.append("Whole Mac: \(StatFormat.bytes(transfer.down)) downloaded, \(StatFormat.bytes(transfer.up)) uploaded") }
+        lines += facts.map { "\($0.kind.rawValue): \($0.value)" + ($0.detail.map { " (\($0.lowercasedFirst))" } ?? "") }
         return lines.joined(separator: "\n").trimmingCharacters(in: .newlines) + "\n"
     }
 

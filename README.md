@@ -33,7 +33,7 @@ If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/ap
 
 | Before a session | During a session |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-start-dark.png"><img src="docs/images/menu-start-light.png" alt="The menu before a session: preset, name, duration and four modules" width="360"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-running-dark.png"><img src="docs/images/menu-running-light.png" alt="The menu during a session: time left, upload activity, endpoint and events to review" width="360"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-start-dark.png"><img src="docs/images/menu-start-light.png" alt="The menu before a session: the kind of session, what it does, name, duration and what it records" width="360"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-running-dark.png"><img src="docs/images/menu-running-light.png" alt="The menu during a session: time left, upload activity, endpoint and events to review" width="360"></picture> |
 
 **The timeline** puts the Mac, the endpoint, upload and download on one axis. Point, click to pin a time, drag or pinch to zoom, or play it back.
 
@@ -60,13 +60,13 @@ They are independent. Nothing runs, and nothing is contacted, until you switch a
 | **Network Monitor** | Reads the byte counters macOS keeps for each network interface | none |
 | **Mouse Jiggler** | Moves the pointer 2 points and back every 30 seconds. Off by default. Never clicks or types, and skips a turn while you use the mouse | none |
 
-**Session Rules** decide when a session ends: after a time, when an app or command you chose exits, when network activity has stayed low, or at a low battery. All but the time are off until you switch them on. The report says which one it was.
+**Session Rules** decide when a session ends: after a time, when an app or command you chose exits, when network activity has stayed low, or at a low battery. Low activity and the battery are off until you switch them on, and a task counts only when you choose one. The report says which one it was.
 
-Also: presets, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet, and whether it stays quiet after the endpoint responds again.
+Also: ready-made kinds of sessions, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet, and whether it stays quiet after the endpoint responds again.
 
 ## Follow a task
 
-Choose one running app or command under **Task** in the menu. The session notes on its timeline when that process exits, and can end then, so the Mac may sleep again. From a terminal:
+Choose **Task** in the menu and then one running app or command. The session notes on its timeline when that process exits and ends then, so the Mac may sleep again. You can switch the ending off. From a terminal:
 
 ```sh
 awake-and-online run -- make release              # a session for as long as the command runs, with its real exit status
@@ -138,10 +138,11 @@ If it doesn't work, see [Troubleshooting](#troubleshooting).
 
 ### Your first session
 
-1. Click the icon in the menu bar. There is no Dock icon.
-2. Leave **Keep Awake** on. To see your connection and traffic in the report too, switch on **Connectivity** and **Network Monitor**: at first they are off, and what wasn't recorded can't be shown later.
-3. Choose how long, and press **Start Session**. Leave the lid open.
-4. When it has ended, choose **Report** in the menu.
+1. The first window asks what to record. The recommended choice also asks one address of Apple every 60 seconds, so the report can say whether your connection dropped. The other one contacts nothing.
+2. Press **Start First Session** and walk away. Leave the lid open.
+3. Come back, click the icon at the top right of the screen, stop the session and choose **Report**. There is no Dock icon.
+
+Later, choose **Keep Awake**, **Monitored** or **Task** in the menu and press **Start Session**.
 
 ### Build from source
 
