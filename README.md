@@ -7,11 +7,11 @@
 
 # Awake & Online
 
-A free, open-source menu bar app for macOS. It keeps your Mac awake while it works alone, and afterwards shows what happened: when the Mac slept, when an address you chose stopped answering, and when data moved.
+**Keep your Mac working. Know what happened.** A free, open-source menu bar app for macOS. Start a session and walk away: it keeps your Mac awake, and afterwards a report shows when the Mac slept, when an address you chose stopped answering, how much data moved, and when your task ended.
 
 [Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · MIT license
 
-> **Version 1.2.0.** It has 301 automated tests, but only one real Mac has run it so far. A full uninterrupted night, macOS 15 on a real Mac and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
+> **Version 1.2.0.** It has 305 automated tests, but only one real Mac has run it so far. A full uninterrupted night, macOS 15 on a real Mac and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
 
 ## Why it exists
 
@@ -29,7 +29,7 @@ If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/ap
 
 ## See it
 
-![Demo: opening the report of a simulated night, jumping to the issue and moving through the timeline](docs/images/demo.gif)
+![Demo in four steps: choose what the session does, walk away with the lid open, read what happened, jump to the moment that matters. Simulated sessions.](docs/images/demo.gif)
 
 | Before a session | During a session |
 |---|---|

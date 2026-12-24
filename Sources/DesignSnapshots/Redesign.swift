@@ -314,18 +314,16 @@ func replayedUpload() async -> SessionController {
     return c
 }
 
-/// The frames of the demo recording: the real menu and History window with simulated sessions,
-/// driven by the same jump and clicks a person would use. Also the menus with their switches.
+/// The windows of docs/images/demo.gif: the report of a simulated night, and the same after "Jump to issue".
+/// The menus of the animation come from --redesign.
 @MainActor
 func demoFrames(_ dir: URL) async {
     let past = redesignHistory()
     let idle = makeController(history: past) { $0.apply(.largeUpload); $0.sessionName = "Client footage"; $0.notificationsEnabled = true; $0.monitorInterval = 2 }
-    // Controls have their colours only in the key window, and the first activation takes a moment.
     for dark in [false, true] {
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let menu = MenuFrame(content: MenuView(controller: idle, maximumHeight: 2_000))
         let window = makeWindow(menu, size: NSHostingView(rootView: menu).fittingSize, titled: false, title: "")
-        for _ in 0..<30 where !window.isKeyWindow { try? await Task.sleep(for: .milliseconds(100)) }
         window.makeFirstResponder(nil)
         await capture(window, to: dir.appending(path: "menu-start-\(dark ? "dark" : "light").png"))
         window.orderOut(nil)
@@ -335,15 +333,5 @@ func demoFrames(_ dir: URL) async {
     await capture(window, to: dir.appending(path: "10-report.png"))
     ReportNavigation.shared.issueSession = past[0].id
     await capture(window, to: dir.appending(path: "20-issue.png"))
-    // Click along the chart: the pinned time and its values follow.
-    for step in 0..<14 {
-        let point = NSPoint(x: 430 + 36 * Double(step), y: 390)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                               context: nil, eventNumber: step, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0).map { NSApp.postEvent($0, atStart: false) }
-            try? await Task.sleep(for: .milliseconds(60))
-        }
-        await capture(window, to: dir.appending(path: "\(30 + step)-click.png"))
-    }
     window.orderOut(nil)
 }
