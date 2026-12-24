@@ -115,7 +115,7 @@ public struct SessionReport: Equatable, Sendable {
         let serious = findings.filter { $0.tone.rawValue >= Tone.attention.rawValue }
         guard let first = serious.first else {
             if findings.contains(where: { $0.kind == .totalsOnly }) { return "Only totals recorded" }
-            return findings.map(\.title) == [Self.stayedAwakeTitle] ? "Stayed awake" : "No issues detected"
+            return findings.contains { $0.title == Self.stayedAwakeTitle } ? "Stayed awake" : "No issues detected"
         }
         if first.kind == .endedUnexpectedly { return first.title }
         if serious.count == 1, first.kind == .unreachable, let log = s.connectivityLog, !log.interruptions.contains(where: { $0.failedChecks > 1 }) {
@@ -271,7 +271,7 @@ public struct SessionReport: Equatable, Sendable {
 
         if !found.contains(where: { $0.tone.rawValue >= Tone.attention.rawValue }) {
             let checks = s.checksSucceeded + s.checksFailed
-            let answered = checks > 0 ? "All \(checks) checks were answered." : nil
+            let answered = checks == 0 ? nil : checks == 1 ? "The check was answered." : "All \(checks) checks were answered."
             if timeline != nil {
                 let missing = AppSettings.missing(connection: !s.modules.contains("Connectivity"), traffic: !s.modules.contains("Network Monitor"))
                 let unseen = missing.map { "\($0.text) \($0.isPlural ? "weren't" : "wasn't") recorded." }

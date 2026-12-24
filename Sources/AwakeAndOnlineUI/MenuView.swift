@@ -464,7 +464,7 @@ public struct MenuView: View {
                 Spacer()
                 Text((direction == .upload ? live.up : live.down).map(StatFormat.rate) ?? "—")
                     .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(direction == .upload ? Brand.accent : Brand.series2)
-                    .accessibilityLabel("Current rate")
+                    .accessibilityLabel("Current rate: " + ((direction == .upload ? live.up : live.down).map(StatFormat.rate) ?? "not measured yet"))
             }
             if let timeline = live.timeline, timeline.hasTraffic {
                 ActivityGraph(timeline: timeline, direction: direction)

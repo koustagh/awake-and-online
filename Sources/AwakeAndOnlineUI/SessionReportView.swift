@@ -151,15 +151,17 @@ struct SessionReportView: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Brand.Space.m, verticalSpacing: 7) {
             ForEach(report.facts) { fact in
                 GridRow {
-                    Text(fact.kind.rawValue).font(.system(size: 12)).foregroundStyle(Brand.text2)
+                    Text(fact.kind.rawValue).font(.system(size: 12)).foregroundStyle(Brand.text2).accessibilityHidden(true)
                     HStack(alignment: .firstTextBaseline, spacing: Brand.Space.s) {
                         ToneSymbol(tone: fact.tone).font(.system(size: 12)).frame(width: 16).opacity(fact.isMissing || fact.tone == .neutral ? 0 : 1).accessibilityHidden(true)
                         Text(fact.value).font(.system(size: 13)).foregroundStyle(fact.isMissing ? Brand.text2 : Brand.text)
                         if let detail = fact.detail { Text(detail).font(.system(size: 12)).foregroundStyle(Brand.text2) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    // One sentence for VoiceOver: a grid row can't be combined.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(([fact.kind.rawValue + ": " + fact.value, fact.detail] as [String?]).compactMap(\.self).joined(separator: ". "))
                 }
-                .accessibilityElement(children: .combine)
             }
         }
         .monospacedDigit().textSelection(.enabled)
