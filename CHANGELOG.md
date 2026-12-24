@@ -22,6 +22,7 @@ Starting a session is one choice now, the report answers the main questions firs
 - Requirements say what ran on a real Mac and what only on virtual machines: macOS 15 and Intel build, pass all tests and start there. Intel is experimental and only from source.
 - A guide for trying the app on macOS 15 or an Intel Mac.
 - [The command line](docs/COMMAND_LINE.md), with examples.
+- The README says which Macs can install the app, and what common installation errors mean.
 
 ### Storage
 - A new optional field `task` in a session, a new reason for its end, new kinds of events, and four new columns at the end of the CSV export. History and settings from 1.1.0 open unchanged. 1.1.0 can read a history written by this version: it shows *Ended automatically* and *Other event*, and drops the new fields when it saves.
