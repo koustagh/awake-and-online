@@ -6,6 +6,8 @@ Everything so far was tested by hand on one Mac: a MacBook with an M5 and macOS 
 
 ## Status for 1.2.0
 
+1.2.0 was released on 26 December 2026 with the open rows below still open. None of them is known to fail; nobody has seen them work.
+
 | Check | Status |
 |---|---|
 | Automated tests, thread and address sanitizers, crash recovery | Passed for this version |
@@ -24,11 +26,13 @@ Everything so far was tested by hand on one Mac: a MacBook with an M5 and macOS 
 | Older history | 1.0.0 in 1.1.0 passed with a copy of a real history: every session kept. 1.1.0 in this version, and back, passed |
 | A Mac without a battery | **Open**, simulated only |
 | Display of a locked Mac with *Also keep the display awake* | **Open** |
+| Homebrew: install, and upgrade from 1.1.0 | Passed on one Mac with macOS 26.7, from the published archive |
 | Building and installing on another Mac | **Open** |
 | Prebuilt Homebrew package | Install, upgrade from a source build, start and removal passed in a separate tap, with the developer tools reported as missing. **Open:** a Mac that really has none |
 | Gatekeeper | **Open.** It was switched off on the test Mac, so a start there proves nothing |
 | Accessibility permission after an upgrade | **Open** for this version |
-| VoiceOver, Increase Contrast, Reduce Motion | **Open** for the 1.0.0 design |
+| VoiceOver | **Open** by ear. The controls have names, checked by a script through macOS accessibility |
+| Increase Contrast, Reduce Motion | **Open** |
 | Battery use | **Open**, measured on AC power only |
 
 If you can close one of these, please say so in an issue, with your Mac and macOS version.
