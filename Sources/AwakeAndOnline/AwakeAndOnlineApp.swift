@@ -6,6 +6,13 @@ import SwiftUI
 import UserNotifications
 
 @main
+enum Main {
+    static func main() {
+        if let status = CommandLineTool.run() { exit(status) }
+        AwakeAndOnlineApp.main()
+    }
+}
+
 struct AwakeAndOnlineApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.dismissWindow) private var dismissWindow
@@ -15,6 +22,7 @@ struct AwakeAndOnlineApp: App {
         MenuBarExtra {
             MenuView(controller: appDelegate.controller)
         } label: {
+            if let minutes = appDelegate.controller.minutesLeft { Text(SessionDisplay.menuBarTime(minutes)) }
             Image(nsImage: MenuBarIcon.image(BrandMark.Variant(appDelegate.controller)))
                 .accessibilityLabel("Awake & Online, " + SessionDisplay.title(state: appDelegate.controller.state,
                                                                              origin: appDelegate.controller.origin)
@@ -44,7 +52,7 @@ struct AwakeAndOnlineApp: App {
 
         // Shown once, at the first launch; closing it any way counts as seen.
         Window("Welcome to Awake & Online", id: "welcome") {
-            WelcomeView { dismissWindow(id: "welcome") }
+            WelcomeView(controller: appDelegate.controller) { dismissWindow(id: "welcome") }
                 .onAppear { NSApp.activate() }
                 .onDisappear { store.welcomeShown = true }
         }
@@ -85,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     let controller = SessionController(notifier: SystemNotifier())
     private let pathObserver = PathObserver()
     private let powerObserver = PowerObserver()
+    private var controlPort: ControlPort?
     private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -140,6 +149,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         })
 
         if AppIdentity.isAppBundle { UNUserNotificationCenter.current().delegate = self }
+        // Last: a request from the command line tool must find everything above in place.
+        defer { controlPort = ControlPort { [controller] in controller.handle($0) } }
         // Opt-in schedule only; a launch never resumes a manual session.
         controller.evaluateSchedule()
     }
@@ -150,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        controlPort?.close()
         controller.stopTransferTest()
         controller.stop(reason: .quit)  // releases the power assertion, stops jiggler and monitor, cancels requests
         pathObserver.cancel()

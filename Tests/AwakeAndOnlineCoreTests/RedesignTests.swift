@@ -43,7 +43,7 @@ private func session(checks: Int, fails: Set<Int>, traffic: Bool = true, low: Ra
         for text in [r.text, r.summaryText, r.headline + (r.detail ?? "")] {
             for word in ["outage", "unreachable", "About 1 min", "About 60 s"] { #expect(!text.contains(word)) }
         }
-        #expect(r.text.contains("48 of 49 succeeded") && r.summaryText.count < r.text.count)
+        #expect(r.text.contains("Connection: 1 of 49 checks got no answer") && r.summaryText.count < r.text.count)
         #expect(SessionReport(session(checks: 9, fails: [4])).headline == "One check timed out. The other 8 checks succeeded.")
         #expect(SessionReport(session(checks: 1, fails: [0])).headline == "One check timed out.")
     }

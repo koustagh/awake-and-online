@@ -39,15 +39,15 @@ import NetworkAwareness
     }
 
     @Test func connectivityHeadlineNeverClaimsMoreThanReachability() {
-        #expect(ConnectivityStatus.reachable.headline == "Endpoint responding")
+        #expect(ConnectivityStatus.reachable.headline == "Last check was answered")
         #expect(ConnectivityStatus.unreachable.headline == "Last check got no response")
-        #expect(ConnectivityStatus.checking.headline == "Checking endpoint…")
+        #expect(ConnectivityStatus.checking.headline == "Checking the connection…")
         for status in [ConnectivityStatus.off, .waiting, .checking, .reachable, .unreachable] {
             #expect(!status.headline.localizedCaseInsensitiveContains("VPN"))
         }
         #expect(SessionDisplay.connectivityHeadline(.off, enabled: true) == "Checks start with the session")
-        #expect(SessionDisplay.connectivityHeadline(.off, enabled: false) == "Connectivity off")
-        #expect(SessionDisplay.connectivityHeadline(.reachable, enabled: true) == "Endpoint responding")
+        #expect(SessionDisplay.connectivityHeadline(.off, enabled: false) == "Connection not checked")
+        #expect(SessionDisplay.connectivityHeadline(.reachable, enabled: true) == "Last check was answered")
     }
 
     @Test func compactDurationAndSeconds() {

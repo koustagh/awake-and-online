@@ -73,6 +73,25 @@ final class FakeCounters: InterfaceCounterReading, @unchecked Sendable {
     }
 }
 
+/// A made-up list; nothing on this Mac is looked at.
+@MainActor final class FakeProcesses: ProcessObserving {
+    private var watched: (@MainActor () -> Void)?
+
+    static func task(_ name: String, _ pid: Int32, minutes: Double, in app: String?, kind: SessionTask.Kind = .command) -> SessionTask {
+        SessionTask(process: ProcessIdentity(pid: pid, startSeconds: Int(Date().timeIntervalSince1970 - 5_048 - minutes * 60), startMicroseconds: 0), name: name, kind: kind, context: app)
+    }
+
+    func candidates() -> [SessionTask] {
+        [Self.task("ffmpeg", 4_102, minutes: 2, in: "Terminal"), Self.task("rsync", 3_980, minutes: 64, in: "Terminal"), Self.task("node", 3_301, minutes: 190, in: "iTerm2")]
+            + ["DaVinci Resolve", "Finder", "Mail", "Safari", "Xcode"].enumerated().map { Self.task($1, Int32(500 + $0), minutes: 600, in: nil, kind: .app) }
+    }
+    func isRunning(_ process: ProcessIdentity) -> Bool { true }
+    func group(of pid: Int32) -> [ProcessIdentity] { [] }
+    func watch(_ process: ProcessIdentity, onExit: @escaping @MainActor () -> Void) { watched = onExit }
+    func stopWatching() { watched = nil }
+    func exit() { watched?() }
+}
+
 // MARK: - Scenarios
 
 @MainActor
@@ -103,7 +122,7 @@ func makeController(prober: any HTTPProbing, jiggler: FakeJiggler, counters: any
     for entry in history.reversed() { historyStore.append(entry) }
     return SessionController(prober: prober, keepAwake: FakeKeepAwake(), jiggler: jiggler,
                              store: store, counters: counters, transferProber: prober,
-                             history: historyStore, notifier: nil, now: now, uptime: { now().timeIntervalSinceReferenceDate })
+                             history: historyStore, notifier: nil, processes: FakeProcesses(), now: now, uptime: { now().timeIntervalSinceReferenceDate })
 }
 
 @MainActor
@@ -642,7 +661,8 @@ func screens(_ dir: URL) async {
         await render(HistoryView(controller: withHistory, selection: withHistory.history.first?.id), size: historySize,
                      to: file("18-history-populated"), title: "History")
         await render(HistoryView(controller: makeController()), size: historySize, to: file("19-history-empty"), title: "History")
-        await fitted(MenuFrame(content: WelcomeView(onGetStarted: {})), "20-welcome")
+        await fitted(MenuFrame(content: WelcomeView(controller: makeController { $0 = AppSettings() }) {}), "20-welcome")
+        await fitted(MenuFrame(content: WelcomeView(controller: makeController { $0 = AppSettings() }, hasStarted: true) {}), "21-welcome-running")
         for c in [live, failing, paused] { c.stop() }
     }
 }
@@ -851,7 +871,7 @@ if environment["REVIEW_MODE"] != nil {  // US English, whatever this Mac is set 
 let arguments = if let mode = environment["REVIEW_MODE"], let directory = environment["REVIEW_OUTPUT"] {
     [CommandLine.arguments[0], mode, directory]
 } else { CommandLine.arguments }
-guard arguments.count >= 3, ["assets", "dmg", "screens", "interruptions", "timeline", "presets", "report", "redesign", "rules", "demo", "marketing", "performance"].contains(arguments[1]) else {
+guard arguments.count >= 3, ["assets", "dmg", "screens", "interruptions", "timeline", "presets", "report", "redesign", "rules", "tasks", "first", "demo", "marketing", "performance"].contains(arguments[1]) else {
     print("usage: DesignSnapshots assets|dmg|screens|interruptions|marketing|performance <output directory>")
     exit(2)
 }
@@ -881,6 +901,8 @@ final class ReviewDelegate: NSObject, NSApplicationDelegate {
             case "report": await reportScreens(output)
             case "redesign": await redesignScreens(output)
             case "rules": await rulesScreens(output)
+            case "tasks": await taskScreens(output)
+            case "first": await firstScreens(output)
             case "demo": await demoFrames(output)
             case "marketing": await Replay.screens(output)
             default: await screens(output)

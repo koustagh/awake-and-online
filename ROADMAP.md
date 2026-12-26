@@ -1,6 +1,8 @@
 # Roadmap
 
-A spare-time project in maintenance mode: bugs and security problems get fixed, and new features need somebody who has the problem. There are no dates. Tell me in the [issues](https://github.com/koustagh/awake-and-online/issues).
+A spare-time project that is finding out whether it is useful to others. Bugs and security problems come first. There are no dates. Tell me in the [issues](https://github.com/koustagh/awake-and-online/issues).
+
+**Done in 1.2.0.** A session can follow one app or command and end when it exits, also from the terminal ([#18](https://github.com/koustagh/awake-and-online/issues/18), [#19](https://github.com/koustagh/awake-and-online/issues/19)). This was my own idea of what is missing, not something people asked for. I add no more features until I have heard how the app is really used, so [tell me](https://github.com/koustagh/awake-and-online/issues), also if you don't need it.
 
 **Done in 1.1.0.** Session Rules (low activity, low battery), power events, and activity that stays low after a recovery. Details in the [changelog](CHANGELOG.md).
 

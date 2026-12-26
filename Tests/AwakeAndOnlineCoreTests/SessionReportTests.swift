@@ -67,6 +67,43 @@ private func report(_ s: SessionSummary, running: Bool = false) -> SessionReport
         #expect(report(n.summary(), running: true).headline == "Nothing unusual so far.")
     }
 
+    @Test func aSessionThatOnlyKeptAwakeClaimsNothingElse() {
+        var n = Night()
+        n.modules = ["Keep Awake"]
+        n.checks(480)
+        let s = n.summary { $0.checksSucceeded = 0; $0.systemBytesDownloaded = nil; $0.systemBytesUploaded = nil; $0.connectivityLog = nil }, r = report(s)
+        #expect(r.headline == "The Mac stayed awake." && r.detail == "Connection and traffic weren't recorded." && r.status == "Stayed awake")
+        #expect(r.facts.map(\.kind) == [.mac, .connection, .traffic, .end])
+        #expect(r.facts.filter(\.isMissing).map(\.value) == ["Not recorded", "Not recorded"])
+        #expect(!r.text.contains("0 B") && !r.text.contains("Nothing unusual"))
+        #expect(report(s, running: true).headline == "Nothing unusual so far.")
+        n.sleep(60)
+        #expect(report(n.summary { $0.connectivityLog = nil }).facts[0].value == "Asleep for 1 h")
+    }
+
+    @Test func theFactsAnswerTheSameQuestionsAndKeepTheirLimits() {
+        var n = Night()
+        n.checks(100)
+        n.checks(8, reachable: false)
+        n.checks(100)
+        let s = n.summary {
+            $0.power = PowerLog(startedOnBattery: false, startPercent: 90, endPercent: 70, lowestPercent: 60, disconnections: 1)
+            var task = TaskLog(name: "make", followedAt: t0)
+            task.exitedAt = t0 + 60
+            $0.task = task
+        }
+        let facts = report(s).facts
+        #expect(facts.map(\.kind) == [.mac, .connection, .traffic, .power, .task, .end])
+        #expect(facts[1].value == "8 of 208 checks got no answer" && facts[1].tone == .attention)
+        #expect(facts[3].value == "Adapter disconnected once" && facts[3].detail == "Battery 90% to 70%, lowest 60%")
+        #expect(facts[4].value.hasPrefix("make: exited at m1") && facts[4].detail == "Exit status not known")
+        #expect(facts.last?.value == "Stopped" && report(s, running: true).facts.last?.kind == .task)
+        // A gap is neither sleep nor being awake.
+        n.minute += 45
+        n.checks(5)
+        #expect(report(n.summary()).facts[0].value == "No sleep seen" && report(n.summary()).facts[0].detail?.hasPrefix("Nothing recorded for") == true)
+    }
+
     @Test func anUnreachableEndpointIsNotCalledAnInternetOutage() {
         var n = Night()
         n.checks(100)
@@ -176,7 +213,7 @@ private func report(_ s: SessionSummary, running: Bool = false) -> SessionReport
         var n = Night()
         n.checks(3)
         let text = report(n.summary { $0.name = "Upload to Dropbox" }).text
-        #expect(text.hasPrefix("Upload to Dropbox\n") && text.contains("\nNothing unusual was observed.\n") && text.contains("Whole Mac: 1.0 MB downloaded, 2.0 MB uploaded"))
+        #expect(text.hasPrefix("Upload to Dropbox\n") && text.contains("\nNothing unusual was observed.\n") && text.contains("Traffic: 2.0 MB up, 1.0 MB down (all apps together)"))
         #expect(!text.contains("http") && text.contains("About these measurements"))
     }
 }
@@ -210,7 +247,7 @@ private func report(_ s: SessionSummary, running: Bool = false) -> SessionReport
         s.preset = "from a newer version"
         #expect(s.title == "Session")
         s.name = "=HYPERLINK(1)"
-        #expect(HistoryCSV.export([s]).contains("'=HYPERLINK(1)") && HistoryCSV.header.hasSuffix(",name"))
+        #expect(HistoryCSV.export([s]).contains("'=HYPERLINK(1)") && HistoryCSV.header.hasSuffix(",name,task,task_exited,task_exit_status,task_signal"))
     }
 
     @MainActor @Test func namesReachHistoryAndCanBeChanged() throws {

@@ -14,6 +14,7 @@ body:
         - Wi-Fi off and on
         - VPN or proxy
         - Session rules (low activity, low battery)
+        - Following a task, or awake-and-online run
         - Display of a locked Mac
         - Building from source on another Mac
         - VoiceOver or another accessibility setting

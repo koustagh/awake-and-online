@@ -27,6 +27,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var batteryProtectionEnabled = false
     public var batteryLimit = 20
 
+    /// Ends the session when the followed app or command exits. It does nothing until somebody chooses one, and
+    /// which one belongs to one session and is never stored: after a restart its process number means nothing.
+    public var endsWhenTaskExits = true
+
     /// Also prevents display sleep (off by default: only idle system sleep is prevented).
     public var keepDisplayAwake = false
     public var durationPreset: SessionDurationPreset = .unlimited
@@ -38,6 +42,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var notificationsEnabled = false
     /// Off by default: the menu bar icon also shows that the endpoint doesn't respond.
     public var menuBarShowsProblems = false
+    /// Off by default: the menu bar also shows how long a timed session has left.
+    public var menuBarShowsTime = false
 
     /// Transfer Watch, off by default. It works on the Network Monitor's samples.
     public var transferWatchUpload = false
@@ -97,6 +103,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         load(.autoStopMinutes, &autoStopMinutes)
         load(.batteryProtectionEnabled, &batteryProtectionEnabled)
         load(.batteryLimit, &batteryLimit)
+        load(.endsWhenTaskExits, &endsWhenTaskExits)
+        load(.menuBarShowsTime, &menuBarShowsTime)
         load(.keepDisplayAwake, &keepDisplayAwake)
         load(.durationPreset, &durationPreset)
         load(.customDurationMinutes, &customDurationMinutes)

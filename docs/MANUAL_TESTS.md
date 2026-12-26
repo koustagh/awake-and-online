@@ -4,23 +4,24 @@ What automated tests can't show, and whether anyone has seen it work. "Open" mea
 
 Everything so far was tested by hand on one Mac: a MacBook with an M5 and macOS 26.7. Other systems have only run on [virtual machines](https://github.com/koustagh/awake-and-online/actions/runs/51443356625), which can't show sleep, a battery, permissions or how the windows look.
 
-## Status for 1.1.0
+## Status for 1.2.0
 
 | Check | Status |
 |---|---|
 | Automated tests, thread and address sanitizers, crash recovery | Passed for this version |
 | An uninterrupted session of eight hours | **Open.** The longest run, with 0.4.2, was active for 4 h 35 min and asleep for the rest |
-| Sleep and wake | Paused and resumed correctly in five real sleeps with 0.4.2. **Open** for the changes since, among them the fix for a false failure right after waking |
+| Sleep and wake | One night with the lid closed, version 1.0.0: the paused time matched the power log of macOS within two seconds over 12 h 55 min, and the session went on after waking. Connectivity and Network Monitor were off. **Open** with them on, with a task, and for this version |
 | Pointer movement with permission | Seen with 0.4.2. The code that moves the pointer hasn't changed since |
 | Wi-Fi off and on | **Open**, automated tests only |
 | VPN: full tunnel, split tunnel, per app, proxy | **Open**, simulated interfaces only |
-| macOS 15, Apple silicon and Intel | **Open** on a real Mac: [how to try it](TEST_ON_ANOTHER_MAC.md). On virtual machines version 1.1.0 builds with Xcode 26.3, passes all tests, starts and recovers after a crash |
+| macOS 15, Apple silicon and Intel | **Open** on a real Mac: [how to try it](TEST_ON_ANOTHER_MAC.md). On virtual machines this version builds with Xcode 26.3, passes all tests, starts and recovers after a crash |
 | macOS 26 on Intel | **Open** on a real Mac. The same passed on a virtual machine with Xcode 26.6 |
 | Low-activity rule with a real transfer | Passed: a session ended 5 minutes after a real download stopped. **Open** with sleep in between |
 | Battery rule on a real discharge | Passed: the session ended when the charge fell to the limit, and released the assertion |
+| Task sessions with real processes | Passed on one Mac: exit, a launcher that ends first, `run` with arguments, input, status, Control-C, Control-Z, SIGTERM, stop during the command, the tool killed, the app crashed. **Open:** the menu by hand, a real night, sleep in between, a real Mac with macOS 15 or Intel |
 | Power adapter events | **Open**, simulated only |
 | Activity that stays low after a recovery | **Open**, simulated only |
-| History of 1.0.0 in 1.1.0 | Passed with a copy of a real history: every session kept |
+| Older history | 1.0.0 in 1.1.0 passed with a copy of a real history: every session kept. 1.1.0 in this version, and back, passed |
 | A Mac without a battery | **Open**, simulated only |
 | Display of a locked Mac with *Also keep the display awake* | **Open** |
 | Building and installing on another Mac | **Open** |
@@ -55,3 +56,12 @@ Gatekeeper must be on: `spctl --status` says `assessments enabled`. If not, choo
 15. **Quit during a session.** No assertion remains, and History says *App quit*.
 16. **Accessibility.** VoiceOver through menu, report and timeline; Increase Contrast; Reduce Motion.
 17. **Overnight.** At least eight hours, lid open. In the morning the first line tells you what happened, and memory in Activity Monitor hasn't kept growing.
+
+### Tasks
+
+1. **Follow a command.** In Terminal: `sleep 120`. In the menu choose *Task* and then the command, start. The menu names the task. When it exits, the session ends, and the report and History say why and that the exit status isn't known.
+2. **Follow an app.** Choose TextEdit without the end rule, start, quit TextEdit. The exit is on the timeline and the session goes on.
+3. **Sleep in between.** `awake-and-online run -- sleep 300`, then *Apple menu › Sleep* for two minutes. The report shows the sleep and the exit after it.
+4. **Time left.** Switch it on in Settings and start 10 minutes. The menu bar counts down by minutes and is empty without a session.
+5. **A real night.** `awake-and-online run -- sleep 28800`, lid open. In the morning compare the report with `pmset -g log | grep -E "Sleep|Wake"`.
+6. **VoiceOver** through the task list and the end rule.

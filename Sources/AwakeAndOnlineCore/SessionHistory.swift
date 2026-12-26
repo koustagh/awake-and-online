@@ -46,12 +46,15 @@ public struct SessionSummary: Codable, Equatable, Identifiable, Sendable {
     public var automaticEnd: AutomaticEnd?
     /// Since 1.1.0. nil on a Mac without a battery.
     public var power: PowerLog?
+    /// Since 1.2.0. nil when no app or command was followed.
+    public var task: TaskLog?
 
     var endedBecauseOfLowActivity: Bool { automaticEnd?.kind == .lowActivity }
+    var endedWithTask: Bool { automaticEnd?.kind == .taskExited && task != nil }
 
-    /// The name, or the preset it was started with.
+    /// The name, the task, or the preset it was started with.
     public var title: String {
-        name ?? preset.flatMap(SessionPreset.init(rawValue:)).flatMap { $0 == .custom ? nil : $0.title } ?? "Session"
+        name ?? task?.name ?? preset.flatMap(SessionPreset.init(rawValue:)).flatMap { $0 == .custom ? nil : $0.title } ?? "Session"
     }
 
     public var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
@@ -136,7 +139,7 @@ public enum HistoryCSV {
     public static let header = "start,end,duration_s,active_s,origin,end_reason,modules,checks_ok,checks_failed,checks_cancelled,availability_pct,avg_response_ms,app_bytes_sent,app_bytes_received,system_bytes_downloaded,system_bytes_uploaded,network_changes"
         + ",check_interval_s,checks_failed_no_response,interruptions,longest_interruption_first_failure,longest_interruption_last_failure"
         + ",longest_interruption_next_response,longest_interruption_failed_checks,longest_interruption_est_s,longest_interruption_no_network_checks"
-        + ",monitoring_gaps,unmonitored_s,asleep_s,unknown_gap_s,name"
+        + ",monitoring_gaps,unmonitored_s,asleep_s,unknown_gap_s,name,task,task_exited,task_exit_status,task_signal"
 
     /// RFC 4180 CSV, ISO 8601 UTC timestamps, plain numbers; empty = unavailable.
     public static func export(_ entries: [SessionSummary]) -> String {
@@ -165,6 +168,7 @@ public enum HistoryCSV {
                 count(longest?.failedChecks), seconds(length), count(longest?.failedWithoutNetwork),
                 count(log?.gapCount), seconds(log?.unmonitoredDuration),
                 seconds(log?.unmonitored(.systemSleep)), seconds(log?.unmonitored(.unknown)), text(e.name),
+                text(e.task?.name), time(e.task?.exitedAt), count(e.task?.exitStatus), count(e.task?.signal),
             ]
             return (fields + added).map(escape).joined(separator: ",")
         }

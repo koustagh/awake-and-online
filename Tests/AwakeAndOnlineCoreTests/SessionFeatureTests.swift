@@ -90,7 +90,7 @@ private struct Harness {
         h.controller.clockChanged()
         #expect(h.controller.state == .stopped && !h.keepAwake.isActive && h.controller.endsAt == nil)
         #expect(h.controller.history.first?.endReason == .timerExpired)
-        #expect(h.notifier.posts == ["Session completed"])
+        #expect(h.notifier.posts == ["Keep Awake session completed"])
     }
 
     @Test func sleepingPastTheEndStopsOnWake() {
@@ -268,7 +268,7 @@ private func summary(_ n: Int = 0) -> SessionSummary {
         let csv = HistoryCSV.export([entry])
         let lines = csv.components(separatedBy: "\r\n")
         #expect(lines[0] == HistoryCSV.header)
-        #expect(lines[1] == #"1970-01-01T00:00:00Z,1970-01-01T00:01:00Z,60,60,manual,manual,"A,B;say ""hi""",3,1,0,75.0,123,10,20,,,2,,,,,,,,,,,,,,"#)
+        #expect(lines[1] == #"1970-01-01T00:00:00Z,1970-01-01T00:01:00Z,60,60,manual,manual,"A,B;say ""hi""",3,1,0,75.0,123,10,20,,,2,,,,,,,,,,,,,,,,,,"#)
         #expect(lines.count == 3 && lines[2].isEmpty)
     }
 }

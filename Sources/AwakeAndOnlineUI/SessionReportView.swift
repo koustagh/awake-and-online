@@ -45,13 +45,13 @@ struct SessionReportView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Brand.Space.l) {
                         outcome(report)
+                        facts(report)
                         if let timeline = summary.timeline, timeline.length >= 1 {
                             SessionTimelineCard(timeline: timeline, issues: report.issues, isRunning: isRunning, model: model)
                             events(report, timeline)
                         } else if report.findings.count > 1 {
                             findings(report)
                         }
-                        metrics(report)
                         notes(report)
                     }
                     .padding(.horizontal, Brand.Space.xl).padding(.bottom, Brand.Space.xl)
@@ -146,29 +146,32 @@ struct SessionReportView: View {
         }
     }
 
-    private func metrics(_ report: SessionReport) -> some View {
-        // Four in a row, or two and two: never three and one.
-        ViewThatFits(in: .horizontal) {
-            metricGrid(report, columns: 4)
-            metricGrid(report, columns: 2)
+    /// The answers before the details: the same questions for every session.
+    private func facts(_ report: SessionReport) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Brand.Space.m, verticalSpacing: 7) {
+            ForEach(report.facts) { fact in
+                GridRow {
+                    Text(fact.kind.rawValue).font(.system(size: 12)).foregroundStyle(Brand.text2).accessibilityHidden(true)
+                    HStack(alignment: .firstTextBaseline, spacing: Brand.Space.s) {
+                        ToneSymbol(tone: fact.tone).font(.system(size: 12)).frame(width: 16).opacity(fact.isMissing || fact.tone == .neutral ? 0 : 1).accessibilityHidden(true)
+                        Text(fact.value).font(.system(size: 13)).foregroundStyle(fact.isMissing ? Brand.text2 : Brand.text)
+                        if let detail = fact.detail { Text(detail).font(.system(size: 12)).foregroundStyle(Brand.text2) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    // One sentence for VoiceOver: a grid row can't be combined.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(([fact.kind.rawValue + ": " + fact.value, fact.detail] as [String?]).compactMap(\.self).joined(separator: ". "))
+                }
+            }
         }
-        .padding(.top, Brand.Space.l)
+        .monospacedDigit().textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Brand.Space.m)
         .overlay(alignment: .top) { Rectangle().fill(Brand.separator).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Brand.separator).frame(height: 1) }
     }
 
-    private func metricGrid(_ report: SessionReport, columns: Int) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 120), spacing: Brand.Space.l, alignment: .topLeading), count: columns),
-                  alignment: .leading, spacing: Brand.Space.l) {
-            MetricView(title: "Active time", value: StatFormat.compactDuration(report.active),
-                       detail: report.paused >= 1 ? "\(StatFormat.compactDuration(report.paused)) paused" : "Never paused")
-            MetricView(title: "Checks succeeded", value: report.checks > 0 ? "\(report.answeredWell) of \(report.checks)" : nil,
-                       detail: report.checks > 0 ? report.availability.map(StatFormat.percent) : "Not checked")
-            MetricView(title: "Uploaded", value: report.transfer.map { StatFormat.bytes($0.up) }, detail: report.transfer == nil ? nil : "Whole Mac")
-            MetricView(title: "Downloaded", value: report.transfer.map { StatFormat.bytes($0.down) }, detail: report.transfer == nil ? nil : "Whole Mac")
-        }
-    }
-
-    /// Explanations stay closed: the figures above already say what matters.
+    /// Explanations stay closed: the answers above already say what matters.
     @ViewBuilder
     private func notes(_ report: SessionReport) -> some View {
         if !report.limits.isEmpty {

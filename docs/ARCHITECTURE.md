@@ -21,6 +21,10 @@ A SwiftPM package for macOS 15 or later, in Swift 6 language mode, without third
 - `Session Rules` are conditions on values the session has anyway, not a system of their own: the end time, `TransferWatch.quiet(at:)` and `PowerStatus`. The controller ends the session and stores an `AutomaticEnd`.
 - While a session runs, its summary is saved about once a minute. After a crash the next launch adds it to History as incomplete.
 
+A session can follow one process (`SessionTask`). `SystemProcesses` watches it, `SessionController` turns the exit into an event, `TaskLog` and, if the rule is on, `AutomaticEnd.taskExited`. The rules are conditions in the controller, not an engine of their own: time (`checkExpiry`), task (`endIfTaskIsDone`), low activity (`checkAutoStop`), battery (`endIfBatteryIsLow`). All of them end in `end(_:automatic:)`.
+
+The executable is also the command line tool (`CommandLineTool`): with `start`, `status`, `stop` or `run` as the first argument it never becomes an app, but asks the running one over `ControlPort`. `SupervisedCommand` launches the command of `run` suspended, so that it starts only after the session.
+
 ## macOS interfaces
 
 | Purpose | API |

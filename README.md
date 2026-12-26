@@ -7,11 +7,11 @@
 
 # Awake & Online
 
-A free, open-source menu bar app for macOS. It keeps your Mac awake while it works alone, and afterwards shows what happened: when the Mac slept, when an address you chose stopped answering, and when data moved.
+**Keep your Mac working. Know what happened.** A free, open-source menu bar app for macOS. Start a session and walk away: it keeps your Mac awake, and afterwards a report shows when the Mac slept, when an address you chose stopped answering, how much data moved, and when your task ended.
 
 [Install](#install) · [Build from source](#build-from-source) · [How it measures](docs/MEASUREMENTS.md) · [Website](https://awakeand.online) · MIT license
 
-> **Version 1.1.0.** It has 279 automated tests, but so far it has run on one Mac. A full uninterrupted night, macOS 15 and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
+> **Version 1.2.0.** It has 305 automated tests, but only one real Mac has run it so far. A full uninterrupted night, macOS 15 on a real Mac and real VPNs are [still untested](docs/MANUAL_TESTS.md). It's built on your own Mac, by Homebrew or by you: there is no ready-made download, because I can't notarize one.
 
 ## Why it exists
 
@@ -29,11 +29,11 @@ If you only need your Mac to stay awake, [Amphetamine](https://apps.apple.com/ap
 
 ## See it
 
-![Demo: opening the report of a simulated night, jumping to the issue and moving through the timeline](docs/images/demo.gif)
+![Demo in four steps: choose what the session does, walk away with the lid open, read what happened, jump to the moment that matters. Simulated sessions.](docs/images/demo.gif)
 
 | Before a session | During a session |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-start-dark.png"><img src="docs/images/menu-start-light.png" alt="The menu before a session: preset, name, duration and four modules" width="360"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-running-dark.png"><img src="docs/images/menu-running-light.png" alt="The menu during a session: time left, upload activity, endpoint and events to review" width="360"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-start-dark.png"><img src="docs/images/menu-start-light.png" alt="The menu before a session: the kind of session, what it does, name, duration and what it records" width="360"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-running-dark.png"><img src="docs/images/menu-running-light.png" alt="The menu during a session: time left, upload activity, endpoint and events to review" width="360"></picture> |
 
 **The timeline** puts the Mac, the endpoint, upload and download on one axis. Point, click to pin a time, drag or pinch to zoom, or play it back.
 
@@ -47,7 +47,7 @@ A transfer that stays quiet after the endpoint is back:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/recovery-dark.png"><img src="docs/images/recovery-light.png" alt="A report that starts with: Endpoint responded again at 3:22 AM. Upload activity remained low for the following 14 min." width="820"></picture>
 
-<sub>All pictures show the real app, versions 1.0.0 and 1.1.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
+<sub>All pictures show the real app, versions 1.0.0 to 1.2.0, with **simulated sessions**. They are made by [`scripts/design-snapshots.sh`](scripts/design-snapshots.sh).</sub>
 
 ## Four modules
 
@@ -60,13 +60,27 @@ They are independent. Nothing runs, and nothing is contacted, until you switch a
 | **Network Monitor** | Reads the byte counters macOS keeps for each network interface | none |
 | **Mouse Jiggler** | Moves the pointer 2 points and back every 30 seconds. Off by default. Never clicks or types, and skips a turn while you use the mouse | none |
 
-**Session Rules** decide when a session ends: after a time, when network activity has stayed low, or at a low battery. The last two are off until you switch them on. The report says which one it was.
+**Session Rules** decide when a session ends: after a time, when an app or command you chose exits, when network activity has stayed low, or at a low battery. Low activity and the battery are off until you switch them on, and a task counts only when you choose one. The report says which one it was.
 
-Also: presets, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet, and whether it stays quiet after the endpoint responds again.
+Also: ready-made kinds of sessions, timed sessions you can extend, a daily schedule, a history of the last 100 sessions with search, comparison and CSV export, optional notifications, and **Transfer Watch**, which notices when a busy upload or download goes quiet, and whether it stays quiet after the endpoint responds again.
+
+## Follow a task
+
+Choose **Task** in the menu and then one running app or command. The session notes on its timeline when that process exits and ends then, so the Mac may sleep again. You can switch the ending off. From a terminal:
+
+```sh
+awake-and-online run -- make release              # a session for as long as the command runs, with its real exit status
+awake-and-online start --name "overnight work"    # a session with the settings of the app
+awake-and-online status
+awake-and-online stop                             # ends the session, never the command
+```
+
+An exit is only an exit: the app doesn't know whether the work succeeded. More examples and exit codes: [The command line](docs/COMMAND_LINE.md). Limits: [How it measures](docs/MEASUREMENTS.md#tasks).
 
 ## What it can't do
 
 - **Keep a closed MacBook awake.** Closing the lid, choosing Sleep and administrator policies still win.
+- **Tell you whether a task succeeded.** It sees that a process ended. Only `run` also knows the exit status.
 - **Tell you whether one file arrived.** It sees the traffic of the whole Mac, not of an app or a file.
 - **Prove that your internet was down.** It knows only that one address didn't answer. A drop between two checks goes unnoticed.
 - **Prove that a VPN is connected.** The route shown under Diagnostics is a best guess about this app's own request. Real VPN setups haven't been tested systematically.
@@ -81,7 +95,7 @@ Also: presets, timed sessions you can extend, a daily schedule, a history of the
 | To build it | Swift 6.4 is what it is developed with: Xcode 27 or just its Command Line Tools, on macOS 26.6 or later. Full Xcode isn't needed. Older versions: see below |
 | With Homebrew | Apple silicon, macOS 26.6 and Swift 6.4, because the formula builds the app on your Mac |
 
-What has really been tried. *Real Mac* is one MacBook (M5, macOS 26.7). *Virtual machine* means [GitHub's test machines](https://github.com/koustagh/awake-and-online/actions/runs/51443356625): the app builds, passes all tests, starts and recovers after a crash. They can't show sleep, the battery, permissions or how the windows look.
+What has really been tried. *Real Mac* is one MacBook (M5, macOS 26.7). *Virtual machine* means [GitHub's test machines](https://github.com/koustagh/awake-and-online/actions/runs/51451383721): the app builds, passes all tests, starts and recovers after a crash. They can't show sleep, the battery, permissions or how the windows look.
 
 | | Status |
 |---|---|
@@ -124,10 +138,11 @@ If it doesn't work, see [Troubleshooting](#troubleshooting).
 
 ### Your first session
 
-1. Click the icon in the menu bar. There is no Dock icon.
-2. Leave **Keep Awake** on. To see your connection and traffic in the report too, switch on **Connectivity** and **Network Monitor**: at first they are off, and what wasn't recorded can't be shown later.
-3. Choose how long, and press **Start Session**. Leave the lid open.
-4. When it has ended, choose **Report** in the menu.
+1. The first window asks what to record. The recommended choice also asks one address of Apple every 60 seconds, so the report can say whether your connection dropped. The other one contacts nothing.
+2. Press **Start First Session** and walk away. Leave the lid open.
+3. Come back, click the icon at the top right of the screen, stop the session and choose **Report**. There is no Dock icon.
+
+Later, choose **Keep Awake**, **Monitored** or **Task** in the menu and press **Start Session**.
 
 ### Build from source
 
@@ -159,6 +174,7 @@ macOS ties the Accessibility permission to one exact build. After an update of a
 
 - No account, telemetry, analytics, ads, crash reports or update checks.
 - The only requests are the ones you switch on: Connectivity contacts the address shown in Settings, and a Transfer Test contacts a server you enter. That server sees your IP address, as with any request.
+- The app looks at running processes only when you open the list under Task, and then follows only the one you choose. It keeps that name and the times, never arguments, folders, environment variables or output.
 - Responses are size-limited and discarded. Network Monitor can't see packets or content.
 
 Everything is stored on your Mac:
@@ -169,7 +185,7 @@ Everything is stored on your Mac:
 | Last 100 sessions: times, counters, check results, names you gave them | `~/Library/Application Support/online.awakeand.app/history.json` |
 | The running session, saved about once a minute in case of a crash | `session.json` in the same folder, removed when the session ends |
 
-The files aren't encrypted by the app. To remove everything, quit the app, move it to the Trash, delete that folder, run `defaults delete online.awakeand.app`, and remove the app under Privacy & Security › Accessibility.
+The files aren't encrypted by the app. To remove everything, quit the app, [uninstall it](#install) (or move your own build to the Trash), delete that folder, run `defaults delete online.awakeand.app`, and remove the app under Privacy & Security › Accessibility.
 
 ## Architecture
 
@@ -190,7 +206,7 @@ Logic lives in the two lower layers, where it can be tested without a window. Mo
 ## Tests
 
 ```sh
-scripts/test.sh                 # 279 tests, about half a minute with the build; no internet access
+scripts/test.sh                 # 305 tests, about half a minute with the build; no internet access
 scripts/check.sh all            # also the bundle, crash recovery, thread and address sanitizers
 ```
 

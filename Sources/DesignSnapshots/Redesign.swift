@@ -7,13 +7,12 @@ import SwiftUI
 /// A simulated session through the app's own recorders: one check a minute, traffic in `rate`
 /// (bytes per second up and down; nil = Network Monitor off).
 func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [], errors: Set<Int> = [], asleep: Range<Int>? = nil,
-               watch: Bool = false, rate: ((Int) -> (up: Double, down: Double)?)?) -> SessionSummary {
+               watch: Bool = false, checked: Bool = true, rate: ((Int) -> (up: Double, down: Double)?)?) -> SessionSummary {
     func at(_ seconds: Double) -> Moment { Moment(date: start + seconds, uptime: seconds) }
     var r = TimelineRecorder(at: at(0), state: .running, hasNetwork: true), log = ConnectivityTimeline(), settings = AppSettings()
     settings.transferWatchUpload = watch
     var transfer = TransferWatch(settings), up = 0.0, down = 0.0, checks = 0, lost = false, answered: Moment?
-    r.checksEnabled(every: 60)
-    log.checksRunning(every: 60, at: at(0))
+    if checked { r.checksEnabled(every: 60); log.checksRunning(every: 60, at: at(0)) }
     for step in 0..<(minutes * 6) {
         let t = Double(step) * 10, minute = step / 6
         if let asleep, step == asleep.lowerBound * 6 { r.set(.asleep, at: at(t)); log.checksPaused(.systemSleep, at: at(t)); transfer?.interrupt() }
@@ -32,7 +31,8 @@ func simulated(_ name: String?, start: Date, minutes: Int, fails: Set<Int> = [],
                 }
             }
         }
-        guard step % 6 == 0 else { continue }
+        if !checked, step % 6 == 0 { r.advance(to: at(t)) }
+        guard checked, step % 6 == 0 else { continue }
         let bad = fails.contains(minute), error = errors.contains(minute), took = bad ? 9.9 : 0.018 + Double(minute * 7919 % 23) / 1_000
         checks += 1
         r.check(reachable: !bad, succeeded: !bad && !error, status: bad ? nil : error ? 503 : 204, duration: took, at: at(t + took))
@@ -171,6 +171,106 @@ func rulesScreens(_ dir: URL) async {
     live.stop()
 }
 
+/// Task sessions (1.2.0), light and dark: before, during and after.
+/// What somebody sees in the first minutes, with the settings of a new installation.
+@MainActor
+func firstScreens(_ dir: URL) async {
+    let fresh: (inout AppSettings) -> Void = { $0 = AppSettings() }, monitored: (inout AppSettings) -> Void = { $0 = AppSettings(); $0.apply(.overnight) }
+    let quiet = await running(makeController(configure: fresh)), watching = await running(makeController(configure: monitored))
+    var kept = simulated(nil, start: Calendar.current.startOfDay(for: Date()) - 3_600, minutes: 480, checked: false, rate: nil)
+    (kept.modules, kept.preset, kept.connectivityLog) = (["Keep Awake"], SessionPreset.keepAwake.rawValue, nil)
+    let after = makeController(history: [kept])
+    let task = makeController(configure: monitored), candidates = FakeProcesses().candidates()
+    task.follow(candidates[0])
+    let upload = makeController { $0 = AppSettings(); $0.apply(.largeUpload) }
+    let night = simulated(nil, start: Calendar.current.startOfDay(for: Date()) - 3_600, minutes: 480, rate: { (wave($0), wave($0) / 4) })
+    let full = makeController(history: [night])
+    for dark in [false, true] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func file(_ name: String) -> URL { dir.appending(path: "\(name)-\(dark ? "dark" : "light").png") }
+        func menu(_ c: SessionController, _ name: String, modules: Bool = false, tasks: Bool = false) async {
+            let view = MenuFrame(content: MenuView(controller: c, showsModules: modules, showsTasks: tasks, maximumHeight: 2_000))
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), titled: false)
+        }
+        for (started, name) in [(false, "60-welcome"), (true, "61-welcome-running")] {
+            let view = WelcomeView(controller: makeController(configure: fresh), hasStarted: started) {}
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), title: "Welcome")
+        }
+        await menu(makeController(configure: fresh), "62-menu-keep-awake")
+        await menu(makeController(configure: monitored), "63-menu-monitored")
+        await menu(makeController(configure: monitored), "64-menu-switches", modules: true)
+        await menu(makeController(configure: monitored), "65-menu-task-list", tasks: true)
+        await menu(task, "66-menu-task")
+        await menu(upload, "67-menu-upload")
+        await menu(quiet, "68-running-keep-awake")
+        await menu(watching, "69-running-monitored")
+        let size = CGSize(width: 980, height: 820)
+        await render(HistoryView(controller: after, selection: after.history.first?.id), size: size, to: file("70-report-keep-awake"), title: "History")
+        await render(HistoryView(controller: full, selection: night.id), size: size, to: file("71-report-monitored"), title: "History")
+    }
+}
+
+@MainActor
+func taskScreens(_ dir: URL) async {
+    let start = Calendar.current.startOfDay(for: Date()) - 3_600
+    func finished(_ name: String, _ task: String, minutes: Int, status: Int?, left: Int? = nil, fails: Set<Int> = []) -> SessionSummary {
+        var s = simulated(name, start: start, minutes: minutes, fails: fails) { (wave($0) / 4, 40_000) }
+        var log = TaskLog(name: task, followedAt: start)
+        let exit = Double(minutes) * 60 - (left == nil ? 0.4 : 1_260)
+        log.exitedAt = start + exit
+        log.exitStatus = status
+        log.othersLeft = left
+        s.timeline?.add(TimelineEvent(offset: 0, kind: .taskFollowed, detail: task))
+        s.timeline?.add(TimelineEvent(offset: exit, kind: .taskExited, detail: task))
+        if left != nil {
+            log.othersEndedAt = s.end - 0.4
+            s.timeline?.add(TimelineEvent(offset: Double(minutes) * 60 - 0.4, kind: .taskOthersEnded, detail: task))
+        }
+        s.task = log
+        s.automaticEnd = .taskExited(task)
+        return s
+    }
+    let exited = finished("Client footage", "ffmpeg", minutes: 252, status: nil, fails: [96])
+    let failed = finished("make release", "make", minutes: 41, status: 2)
+    let launcher = finished("Nightly build", "build.sh", minutes: 96, status: nil, left: 3)
+    func configure(_ s: inout AppSettings) {
+        s.apply(.overnight)
+        s.sessionName = "Client footage"
+        s.durationPreset = .until
+        s.untilMinute = 7 * 60
+        s.endsWhenTaskExits = true
+        s.batteryProtectionEnabled = true
+    }
+    let tasks = FakeProcesses().candidates()
+    let idle = makeController(history: [exited], configure: configure), picking = makeController(history: [exited], configure: configure)
+    idle.follow(tasks[0])
+    let app = makeController { configure(&$0); $0.endsWhenTaskExits = false }
+    app.follow(tasks[3])
+    let live = makeController(configure: configure)
+    live.follow(tasks[0])
+    _ = await running(live)
+    let over = makeController { configure(&$0); $0.endsWhenTaskExits = false }
+    over.follow(tasks[1])
+    _ = await running(over)
+    (over.processes as? FakeProcesses)?.exit()
+    let past = makeController(history: [exited, failed, launcher])
+    for dark in [true, false] {
+        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        func file(_ name: String) -> URL { dir.appending(path: "\(name)-\(dark ? "dark" : "light").png") }
+        for (c, name) in [(idle, "50-menu-task"), (picking, "51-menu-choose-task"), (app, "52-menu-app"), (live, "53-menu-running"), (over, "54-menu-exited")] {
+            let view = MenuFrame(content: MenuView(controller: c, showsTasks: name.hasPrefix("51"), maximumHeight: 2_000))
+            await render(view, size: NSHostingView(rootView: view).fittingSize, to: file(name), titled: false)
+        }
+        let size = CGSize(width: 980, height: 820)
+        await render(HistoryView(controller: past, selection: exited.id), size: size, to: file("55-report-exited"), title: "History")
+        await render(HistoryView(controller: past, selection: failed.id, issue: 0), size: size, to: file("56-report-status"), title: "History")
+        await render(HistoryView(controller: past, selection: launcher.id), size: size, to: file("57-report-launcher"), title: "History")
+        await render(SettingsView(controller: idle, tab: .general), size: CGSize(width: 540, height: 900), to: file("58-settings"), title: "Settings")
+    }
+    live.stop()
+    over.stop()
+}
+
 /// 72 minutes of an upload in a few seconds: the app's own controller on a clock that is moved by hand.
 @MainActor
 func replayedUpload() async -> SessionController {
@@ -214,18 +314,16 @@ func replayedUpload() async -> SessionController {
     return c
 }
 
-/// The frames of the demo recording: the real menu and History window with simulated sessions,
-/// driven by the same jump and clicks a person would use. Also the menus with their switches.
+/// The windows of docs/images/demo.gif: the report of a simulated night, and the same after "Jump to issue".
+/// The menus of the animation come from --redesign.
 @MainActor
 func demoFrames(_ dir: URL) async {
     let past = redesignHistory()
     let idle = makeController(history: past) { $0.apply(.largeUpload); $0.sessionName = "Client footage"; $0.notificationsEnabled = true; $0.monitorInterval = 2 }
-    // Controls have their colours only in the key window, and the first activation takes a moment.
     for dark in [false, true] {
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let menu = MenuFrame(content: MenuView(controller: idle, showsModules: true, maximumHeight: 2_000))
+        let menu = MenuFrame(content: MenuView(controller: idle, maximumHeight: 2_000))
         let window = makeWindow(menu, size: NSHostingView(rootView: menu).fittingSize, titled: false, title: "")
-        for _ in 0..<30 where !window.isKeyWindow { try? await Task.sleep(for: .milliseconds(100)) }
         window.makeFirstResponder(nil)
         await capture(window, to: dir.appending(path: "menu-start-\(dark ? "dark" : "light").png"))
         window.orderOut(nil)
@@ -235,15 +333,5 @@ func demoFrames(_ dir: URL) async {
     await capture(window, to: dir.appending(path: "10-report.png"))
     ReportNavigation.shared.issueSession = past[0].id
     await capture(window, to: dir.appending(path: "20-issue.png"))
-    // Click along the chart: the pinned time and its values follow.
-    for step in 0..<14 {
-        let point = NSPoint(x: 430 + 36 * Double(step), y: 390)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                               context: nil, eventNumber: step, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0).map { NSApp.postEvent($0, atStart: false) }
-            try? await Task.sleep(for: .milliseconds(60))
-        }
-        await capture(window, to: dir.appending(path: "\(30 + step)-click.png"))
-    }
     window.orderOut(nil)
 }

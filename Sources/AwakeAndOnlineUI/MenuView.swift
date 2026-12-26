@@ -17,6 +17,10 @@ public struct MenuView: View {
     @State private var showsModules: Bool
     @State private var contentHeight: CGFloat = 0
     private let maximumHeight: CGFloat?
+    /// "Task" was chosen, but no app or command yet.
+    @State private var wantsTask: Bool
+    /// The open list of apps and commands; nil while it is closed.
+    @State private var tasks: [SessionTask]?
 
     /// Everything that changes by itself during a session.
     private struct Live: Equatable {
@@ -53,11 +57,13 @@ public struct MenuView: View {
         return WatchLine(text: "Watch: " + TransferWatchDisplay.status(watch, direction).lowercasedFirst, isLow: isLow)
     }
 
-    /// `showsModules` and `maximumHeight` are for the review tool.
-    public init(controller: SessionController, showsModules: Bool = false, maximumHeight: CGFloat? = nil) {
+    /// `showsModules`, `showsTasks` and `maximumHeight` are for the review tool.
+    public init(controller: SessionController, showsModules: Bool = false, showsTasks: Bool = false, maximumHeight: CGFloat? = nil) {
         self.controller = controller
         self.maximumHeight = maximumHeight
         _showsModules = State(initialValue: showsModules)
+        _wantsTask = State(initialValue: showsTasks)
+        _tasks = State(initialValue: showsTasks ? controller.taskCandidates() : nil)
         _direction = State(initialValue: controller.settings.watchedDirections == [.download] ? .download : .upload)
     }
 
@@ -82,12 +88,12 @@ public struct MenuView: View {
             if controller.state == .stopped {
                 newSession
                 line
-                modules
+                recording
             } else {
                 running(live)
-                traffic(live)
-                endpoint(live)
-                runningModules
+                if controller.settings.probeEnabled { connection(live) }
+                if controller.settings.networkMonitorEnabled || live.timeline?.hasTraffic == true { traffic(live) }
+                recording
             }
             if let error = controller.lastError { ErrorText(error) }
             primaryAction
@@ -99,6 +105,10 @@ public struct MenuView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         .onChange(of: live) { _, new in frozen = new }
+        .onChange(of: controller.state) {
+            wantsTask = false
+            tasks = nil
+        }
     }
 
     private var line: some View { Rectangle().fill(Brand.separator).frame(height: 1).accessibilityHidden(true) }
@@ -131,28 +141,11 @@ public struct MenuView: View {
 
     private var newSession: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Menu {
-                Picker("Preset", selection: presetBinding) {
-                    ForEach(SessionPreset.allCases) { preset in
-                        if preset == .custom { Divider() }
-                        Text(preset.title).tag(preset)
-                    }
-                }
-                .pickerStyle(.inline).labelsHidden()
-            } label: {
-                HStack(spacing: 10) {
-                    Text(controller.settings.preset == .custom ? "Custom session" : controller.settings.preset.title).font(.system(size: 21, weight: .semibold)).foregroundStyle(Brand.text)
-                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Brand.accent)
-                }
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .help(controller.settings.presetCaption ?? "Your own choice of modules")
-            .accessibilityLabel("Preset").accessibilityValue(controller.settings.preset.title)
-
-            if let caption = controller.settings.watchCaption {
-                Text(caption).font(.system(size: 11)).foregroundStyle(Brand.text2).fixedSize(horizontal: false, vertical: true)
-            }
+            Text("New session").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            kinds
+            Text([controller.settings.scopeCaption, controller.settings.watchCaption].compactMap(\.self).joined(separator: " "))
+                .font(.system(size: 12)).foregroundStyle(Brand.text2).fixedSize(horizontal: false, vertical: true)
+            if isTask { TaskRow(controller: controller, candidates: $tasks) }
             HStack(spacing: Brand.Space.l) {
                 caption("Name").frame(width: 58, alignment: .leading)
                 TextField("Session name", text: $controller.settings.sessionName, prompt: Text("Optional").foregroundStyle(Brand.text2))
@@ -169,7 +162,7 @@ public struct MenuView: View {
             durations
             if controller.settings.durationPreset == .custom { customDuration }
             if controller.settings.durationPreset == .until { untilTime }
-            if let rules = SessionRules.summary(controller.settings) {
+            if let rules = otherRules {
                 Button { openRules() } label: {
                     HStack(alignment: .firstTextBaseline, spacing: Brand.Space.xs) {
                         Text("Also ends " + rules).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
@@ -181,6 +174,13 @@ public struct MenuView: View {
                 .buttonStyle(.plain).accessibilityHint("Opens Session Rules in Settings")
             }
         }
+    }
+
+    /// The rules besides the one for the task, which has its own switch above.
+    private var otherRules: String? {
+        var settings = controller.settings
+        settings.endsWhenTaskExits = false
+        return SessionRules.summary(settings, task: controller.task)
     }
 
     private func openRules() {
@@ -228,10 +228,10 @@ public struct MenuView: View {
             .help(preset.title)
     }
 
-    private static let others: [(SessionDurationPreset, String)] = [(.m15, "15m"), (.h4, "4h"), (.h8, "8h"), (.until, "Until")]
+    private static let longer: [(SessionDurationPreset, String)] = [(.m15, "15m"), (.h4, "4h"), (.h8, "8h"), (.until, "Until")]
 
     private var moreDurations: some View {
-        let current = Self.others.first { $0.0 == controller.settings.durationPreset }
+        let current = Self.longer.first { $0.0 == controller.settings.durationPreset }
         return Menu {
             Picker("Duration", selection: $controller.settings.durationPreset) {
                 ForEach(SessionDurationPreset.allCases) { preset in
@@ -281,12 +281,63 @@ public struct MenuView: View {
         }
     }
 
-    private var presetBinding: Binding<SessionPreset> {
-        Binding { controller.settings.preset } set: { preset in
-            var settings = controller.settings
-            settings.apply(preset)
-            controller.settings = settings  // one change, so the switches move together
+    // MARK: Kind of session
+
+    /// A task says when a session ends, the presets what it records: the engine is the same for all.
+    private var isTask: Bool { wantsTask || controller.task != nil }
+
+    private var kinds: some View {
+        HStack(spacing: 6) {
+            kind(.keepAwake).frame(width: 88)
+            kind(.overnight)
+            Button("Task") {
+                guard !isTask else { return }
+                wantsTask = true
+                tasks = controller.taskCandidates()
+            }
+            .buttonStyle(ChipButtonStyle(isSelected: isTask))
+            .accessibilityLabel("Task session").accessibilityAddTraits(isTask ? .isSelected : [])
+            .help("Follows one app or command, and can end when it exits")
+            otherKinds
         }
+    }
+
+    private func kind(_ preset: SessionPreset) -> some View {
+        let isSelected = !isTask && controller.settings.preset == preset
+        return Button(preset.shortTitle) { choose(preset) }
+            .buttonStyle(ChipButtonStyle(isSelected: isSelected))
+            .accessibilityLabel(preset.title).accessibilityAddTraits(isSelected ? .isSelected : [])
+            .help(preset.modules.map { "Uses \($0.summary)" } ?? "")
+    }
+
+    private static let others: [SessionPreset] = [.largeUpload, .largeDownload, .networkDiagnostics, .custom]
+
+    private var otherKinds: some View {
+        let current = Self.others.first { !isTask && $0 == controller.settings.preset }
+        return Menu {
+            Picker("More kinds", selection: Binding { current } set: { if let preset = $0 { choose(preset) } }) {
+                ForEach(Self.others) { Text($0.title).tag(SessionPreset?.some($0)) }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            ChipLabel(isSelected: current != nil) {
+                if let current { Text(current.shortTitle) } else { Image(systemName: "ellipsis") }
+            }
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .frame(width: current == nil ? 44 : 76)
+        .help("Large upload or download, network only, or your own choice")
+        .accessibilityLabel("More kinds of sessions").accessibilityValue(current?.title ?? "")
+    }
+
+    private func choose(_ preset: SessionPreset) {
+        wantsTask = false
+        tasks = nil
+        controller.follow(nil)
+        var settings = controller.settings
+        settings.apply(preset)
+        controller.settings = settings  // one change, so the switches move together
+        if preset == .custom { showsModules = true }
     }
 
     // MARK: Modules
@@ -309,27 +360,27 @@ public struct MenuView: View {
         }
     }
 
-    /// During a session the switches are one click away; closed, the row says what is on.
-    private var runningModules: some View {
+    /// What the report will know. The switches are one click away, before and during a session.
+    private var recording: some View {
         VStack(alignment: .leading, spacing: Brand.Space.s) {
             Button { showsModules.toggle() } label: {
-                HStack(spacing: Brand.Space.s) {
-                    Text("Modules").font(.system(size: 13))
-                    Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: Brand.Space.l) {
+                    caption("Records").frame(width: 58, alignment: .leading)
+                    Text(controller.settings.recorded(hasBattery: controller.power?.percent != nil)).font(.system(size: 13)).foregroundStyle(Brand.text).lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
                     if needsPermission { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Brand.warning).accessibilityLabel("Needs Accessibility permission") }
-                    Text(modulesOn).font(.system(size: 12)).foregroundStyle(Brand.text2).lineLimit(1)
                     Image(systemName: showsModules ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Brand.text2).accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityHint(showsModules ? "Hides the switches" : "Shows the switches")
-            if showsModules { modules } else if needsPermission { permissionCallout }
+            if showsModules { modules } else {
+                if controller.state != .stopped, let text = controller.settings.runningCaption {
+                    Text(text).font(.system(size: 12)).foregroundStyle(Brand.text2)
+                }
+                if needsPermission { permissionCallout }
+            }
         }
-    }
-
-    private var modulesOn: String {
-        let s = controller.settings, on = [s.keepAwakeEnabled, s.probeEnabled, s.networkMonitorEnabled, s.jigglerEnabled].filter(\.self).count
-        return on == 0 ? "All off" : "\(on) of 4 on"
     }
 
     private var needsPermission: Bool { controller.settings.jigglerEnabled && !controller.jiggler.hasPermission }
@@ -369,7 +420,9 @@ public struct MenuView: View {
                     }
                 }
             }
-            if let rules = SessionRules.summary(controller.settings) {
+            // Without a task the row waits behind the switches: it can still be chosen during a session.
+            if controller.task != nil || showsModules { TaskRow(controller: controller, candidates: $tasks) }
+            if let rules = otherRules {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Also ends " + rules).foregroundStyle(Brand.text2)
                     if let progress = live.rules { Text(progress).monospacedDigit().foregroundStyle(Brand.text) }
@@ -396,6 +449,7 @@ public struct MenuView: View {
             return "\(StatFormat.countdown(endsAt.timeIntervalSince(date))) left  ·  Ends at \(SessionEnd.text(endsAt, from: date, calendar: controller.calendar))"
         }
         if let end = controller.scheduledEnd { return "Scheduled  ·  Ends at \(SessionEnd.text(end, from: date, calendar: controller.calendar))" }
+        if let task = controller.task, task.isSupervised { return "Runs until \(task.name) exits" }
         return "Runs until you stop it"
     }
 
@@ -410,7 +464,7 @@ public struct MenuView: View {
                 Spacer()
                 Text((direction == .upload ? live.up : live.down).map(StatFormat.rate) ?? "—")
                     .font(.system(size: 14, weight: .semibold)).monospacedDigit().foregroundStyle(direction == .upload ? Brand.accent : Brand.series2)
-                    .accessibilityLabel("Current rate")
+                    .accessibilityLabel("Current rate: " + ((direction == .upload ? live.up : live.down).map(StatFormat.rate) ?? "not measured yet"))
             }
             if let timeline = live.timeline, timeline.hasTraffic {
                 ActivityGraph(timeline: timeline, direction: direction)
@@ -418,7 +472,7 @@ public struct MenuView: View {
                     Text("This session: \(StatFormat.bytes(total.up)) up, \(StatFormat.bytes(total.down)) down").font(.system(size: 11)).monospacedDigit().foregroundStyle(Brand.text2)
                 }
             } else {
-                Text(live.isMonitoring ? "Measuring…" : "Network Monitor is off, so traffic isn't measured.")
+                Text("Measuring…")
                     .font(.system(size: 12)).foregroundStyle(Brand.text2)
             }
             if let watch = live.watch {
@@ -427,7 +481,7 @@ public struct MenuView: View {
         }
     }
 
-    private func endpoint(_ live: Live) -> some View {
+    private func connection(_ live: Live) -> some View {
         HStack(spacing: Brand.Space.s) {
             ConnectivitySymbol(status: live.connectivity).font(.system(size: 14))
             Text(SessionDisplay.connectivityHeadline(live.connectivity, enabled: controller.settings.probeEnabled)).font(.system(size: 13))
@@ -443,7 +497,8 @@ public struct MenuView: View {
     private var primaryAction: some View {
         if controller.state == .stopped {
             Button("Start Session") { controller.start() }
-                .buttonStyle(FilledButtonStyle(primary: true)).keyboardShortcut(.defaultAction).disabled(durationError != nil)
+                .buttonStyle(FilledButtonStyle(primary: true)).keyboardShortcut(.defaultAction).disabled(durationError != nil || (isTask && controller.task == nil))
+                .help(isTask && controller.task == nil ? "Choose an app or command first" : "")
         } else {
             Button("Stop Session") { controller.stop() }
                 .buttonStyle(FilledButtonStyle()).keyboardShortcut(".", modifiers: .command)

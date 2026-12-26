@@ -307,31 +307,6 @@ struct ToneSymbol: View {
     }
 }
 
-/// A large figure with a caption, for the three key metrics.
-struct MetricView: View {
-    let title: String
-    let value: String?
-    var detail: String?
-    var emphasized = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Space.xs) {
-            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Brand.text2)
-            Text(value ?? "—")
-                .font(.system(size: 20, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(emphasized && value != nil ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(detail ?? (value == nil ? "Not measured" : " "))
-                .font(.system(size: 11)).foregroundStyle(Brand.text2)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Label and value; an unavailable value is shown as "—", never as zero.
 struct StatRow: View {
     let label: String

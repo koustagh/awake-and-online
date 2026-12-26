@@ -19,7 +19,7 @@ On macOS 15 the Command Line Tools 26.3 without Xcode should be enough, but nobo
 ## 2. Build and start
 
 ```sh
-git clone --branch v1.1.0 --depth 1 https://github.com/koustagh/awake-and-online.git
+git clone --branch v1.2.0 --depth 1 https://github.com/koustagh/awake-and-online.git
 cd awake-and-online
 scripts/build-app.sh
 lipo -archs build/AwakeAndOnline.app/Contents/MacOS/AwakeAndOnline
