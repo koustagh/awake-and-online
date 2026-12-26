@@ -2,7 +2,7 @@
 
 Versions before 1.0.0 were never published. Their source isn't in this repository; the entries are kept because they explain why the app works as it does.
 
-## 1.2.0 (not released yet)
+## 1.2.0 (26 December 2026)
 
 Starting a session is one choice now, the report answers the main questions first, and a session can belong to a task. This is my own idea of what was missing, not a request, so I'd like to hear whether it helps you.
 
